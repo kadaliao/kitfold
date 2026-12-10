@@ -138,6 +138,8 @@ public struct Issue: Identifiable, Hashable, Sendable {
         case conflict, sharedInstructionFile, fallbackChange, missingResource, stillVisible, unsupported, disabledNatively
         /// A link for one agent lands in a folder another agent reads too.
         case sharedSkillFolder
+        /// The rule asks for a reduced form (`name-only`…) the agent's settings can't express.
+        case unsupportedLevel
     }
     public var id: String
     public var severity: Severity

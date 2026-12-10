@@ -211,7 +211,9 @@ struct AgentView: View {
     func skillRow(name: String, path: String?, a: AgentState, note: String?, alsoIn: [String] = []) -> some View {
         let c = model.cell(skill: name, agent: a.id, scope: scope)
         return HStack(spacing: 8) {
-            ReachCell(state: c, tint: a.adapter.tint) { model.toggle(skill: name, agent: a.id, scope: scope) }
+            ReachCell(
+                state: c, tint: a.adapter.tint, action: { model.toggle(skill: name, agent: a.id, scope: scope) },
+                onLevel: { model.setLevel(skill: name, agent: a.id, scope: scope, $0) })
             Button {
                 model.selectedSkillPath = model.snapshot?.skill(named: name)?.path
                 model.selection = .skills
@@ -234,8 +236,14 @@ struct AgentView: View {
             }
             Spacer()
             let native = a.reachableSkills(in: scope).first(where: { $0.skill.name == name })?.skill.native ?? .enabled
-            if case .disabled(let src, let byKitfold) = native {
+            switch native {
+            case .disabled(let src, let byKitfold):
                 Text(byKitfold ? L("hidden by Kitfold in \(src)") : L("off in \(src)")).font(.caption).foregroundStyle(.secondary)
+            case .limited(_, let src) where native.level == .nameOnly:
+                Text(L("name only in \(src)")).font(.caption).foregroundStyle(.secondary)
+            case .limited(_, let src) where native.level == .userInvocableOnly:
+                Text(L("only when you invoke it, in \(src)")).font(.caption).foregroundStyle(.secondary)
+            default: EmptyView()
             }
         }
         .padding(.leading, 4)

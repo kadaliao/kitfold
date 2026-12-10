@@ -60,12 +60,40 @@ struct Pill: View {
 }
 
 /// One cell in an assignment grid: shows how (if at all) a skill reaches an agent, toggles on click.
+/// Right-click picks a level (on, name only, only when you invoke it, off) where the agent has them.
 struct ReachCell: View {
     let state: CellState
     let tint: Color
     var action: () -> Void
+    /// Set a level; nil clears the rule. No menu without it.
+    var onLevel: ((RuleState?) -> Void)? = nil
 
     var body: some View {
+        cell.contextMenu {
+            if let onLevel {
+                ForEach(state.levels, id: \.self) { level in
+                    Toggle(isOn: Binding(get: { state.willBeLevel == level }, set: { _ in onLevel(level) })) {
+                        Text(ReachCell.label(level))
+                    }
+                }
+                if state.rule != nil {
+                    Divider()
+                    Button(L("Clear (leave as found)")) { onLevel(nil) }
+                }
+            }
+        }
+    }
+
+    static func label(_ level: RuleState) -> String {
+        switch level {
+        case .on: return L("On")
+        case .nameOnly: return L("Name only")
+        case .userInvocableOnly: return L("Only when you invoke it")
+        case .off: return L("Off")
+        }
+    }
+
+    private var cell: some View {
         Button(action: action) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -94,6 +122,11 @@ struct ReachCell: View {
     }
 
     private var on: Bool { state.willBeOn }
+    /// The reduced form shown on the cell, if any.
+    private var limited: RuleState? {
+        let l = state.pending ? state.willBeLevel : state.isOn ? state.level : .off
+        return l.isLimited ? l : nil
+    }
 
     private var fill: Color {
         if state.pending { return on ? tint.opacity(0.35) : Color.clear }
@@ -111,6 +144,11 @@ struct ReachCell: View {
     }
 
     private var symbol: String {
+        switch limited {
+        case .nameOnly?: return "tag"
+        case .userInvocableOnly?: return "hand.tap"
+        default: break
+        }
         if state.pending { return on ? "plus" : "minus" }
         switch state.reach {
         case .kitfoldLink, .otherLink, .localFolder: return "checkmark"
@@ -133,8 +171,23 @@ struct ReachCell: View {
     }
 
     private var helpText: String {
-        let text =
-            !state.pending ? reachText : on ? L("\(reachText) — will be switched on") : L("\(reachText) — will be switched off")
+        var reach = reachText
+        if state.isOn {
+            switch state.level {
+            case .nameOnly: reach = L("\(reach) · the agent sees only its name")
+            case .userInvocableOnly: reach = L("\(reach) · loaded only when you invoke it")
+            default: break
+            }
+        }
+        var text: String
+        switch (state.pending, state.willBeLevel) {
+        case (false, _): text = reach
+        case (true, .on): text = L("\(reach) — will be switched on")
+        case (true, .off): text = L("\(reach) — will be switched off")
+        case (true, .nameOnly): text = L("\(reach) — the agent will see only its name")
+        case (true, .userInvocableOnly): text = L("\(reach) — will load only when you invoke it")
+        }
+        if onLevel != nil && state.levels.count > 2 { text += "\n" + L("Right-click for name only or only when you invoke it.") }
         return state.blocked.map { text + "\n" + L("This switch has no effect: \($0)") } ?? text
     }
 

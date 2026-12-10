@@ -113,6 +113,21 @@ geminicli.com 顶部写着："Gemini CLI was replaced by Antigravity CLI on June
 
 Codex 的 3 条针对 `~/.agents/skills` 下技能的禁用、1 条针对内置技能的禁用，都在矩阵里正确显示为"被 Agent 自己的设置关闭"。
 
+## 6.5 技能可见性分档（2026-12-10 复查）
+
+Claude Code 的 `skillOverrides` 有四档。下表按“模型看得到 / 模型能自己调用 / 用户能直接调用”比较各 Agent **设置文件**里能写出哪几档（SKILL.md frontmatter 和技能目录里的文件不算，Kitfold 不改技能内容）：
+
+| Agent | 设置 | 能写出的档位 | 备注 |
+|---|---|---|---|
+| Claude Code | `skillOverrides: {"名字": "on" \| "name-only" \| "user-invocable-only" \| "off"}` | 四档全有 | 按技能名逐个合并，managed > `--settings` > local > project > user；对插件技能无效 [已验证 docs + 2.1.341 二进制] |
+| Codex | `[[skills.config]]` 的 `path` 或 `name` 加 `enabled` | on / off | 只认 `$CODEX_HOME/config.toml`。“模型看不到、用户仍能 `$name`”只能靠技能目录里的 `agents/openai.yaml` 的 `policy.allow_implicit_invocation: false`，config.toml 里没有 [已验证源码 bd88bcf] |
+| OpenCode | V1 `permission.skill`；V2 `permissions` 数组（`action: "skill"`）和 `policies`（`skill.use`） | on / off | `ask` 是调用前的确认，不是可见性档位。V2 源码里 `deny` 只拦模型，用户 `@技能` 仍可附加，接近 user-only，未实测；彻底关闭要用 `policies` [源码 b01939d，未实测] |
+| Gemini CLI | `skills.disabled` | on / off | 各层取并集，上层关掉的项目里开不回来 [已验证源码] |
+| CodeBuddy Code | `skillOverrides`，四个值同 Claude Code（v2.131.0 起） | 四档 | `user-invocable-only` 和 Claude 不同：模型看不到，但按名字仍能调用。Kitfold 还没写它的设置 [已验证 docs] |
+| Copilot CLI / Qwen Code / Trae | `disabledSkills` / `skills.disabled` / `skill-config.json` | on / off | 前两者取并集 |
+
+> 对 Kitfold 的影响：`name-only` 和 `user-invocable-only` 目前只对 Claude Code 写入（`SkillDisableMechanism.visibilityLevels`）。对其他 Agent，这两档按 on 处理并提示。CodeBuddy 以后补上原生开关时可以直接支持四档，但要说明它的 `user-invocable-only` 语义不同。
+
 ## 7. 现有工具
 
 | 工具 | 真相来源 | 部署方式 | 作用域 | 指令文件 | 外部修改 | 预览/撤销 |

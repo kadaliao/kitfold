@@ -8,7 +8,7 @@ extension Translations {
         "error: ": "错误：",
         "unknown language %@ (known: en, zh-Hans)": "未知的语言 %@（可选：en、zh-Hans）",
         "unknown option %@. Try kitfold help": "未知的选项 %@。运行 kitfold help 查看用法",
-        "use either --off or --clear": "--off 和 --clear 只能用一个",
+        "use only one of --off, --name-only, --user-invocable-only and --clear": "--off、--name-only、--user-invocable-only 和 --clear 只能用一个",
 
         // Issues and plans
         "… %@ more": "… 还有 %@ 个问题",
@@ -56,6 +56,8 @@ extension Translations {
         "n nested in another skill": "n 嵌套在其他技能中",
         "P plugin": "P 插件",
         "× disabled in agent settings": "× 已在 Agent 自己的设置中关闭",
+        "N name only": "N 仅名称",
+        "U only when you invoke it": "U 仅在你调用时加载",
 
         // agents
         "managed": "由 Kitfold 管理",
@@ -83,7 +85,19 @@ extension Translations {
         "Reset %@ for %@": "为 %2$@ 重置 %1$@",
         "Reset %@ for %@ in %@": "在 %3$@ 中为 %2$@ 重置 %1$@",
         "Reset %@ for all agents": "为所有 Agent 重置 %@",
+        "Show %@ only the name of %@": "只让 %1$@ 看到 %2$@ 的名称",
+        "Show %@ only the name of %@ in %@": "在 %3$@ 中只让 %1$@ 看到 %2$@ 的名称",
+        "Show all agents only the name of %@": "只让所有 Agent 看到 %@ 的名称",
+        "Show all agents only the name of %@ in %@": "在 %2$@ 中只让所有 Agent 看到 %1$@ 的名称",
+        "Let %@ load %@ only when you invoke it": "让 %1$@ 仅在你调用时加载 %2$@",
+        "Let %@ load %@ only when you invoke it in %@": "在 %3$@ 中让 %1$@ 仅在你调用时加载 %2$@",
+        "Let all agents load %@ only when you invoke it": "让所有 Agent 仅在你调用时加载 %@",
+        "Let all agents load %@ only when you invoke it in %@": "在 %2$@ 中让所有 Agent 仅在你调用时加载 %1$@",
         "Reset %@ for all agents in %@": "在 %2$@ 中为所有 Agent 重置 %1$@",
+        "a profile is either on or off; --name-only and --user-invocable-only are for skills":
+            "Profile 只能打开或关闭；--name-only 和 --user-invocable-only 只用于技能",
+        "%@ can't load a skill in a reduced form (it supports %@). --force saves the rule anyway.":
+            "%@ 无法以受限方式加载技能（它只支持 %@）。加 --force 仍会保存这条规则。",
         "no skill named %@. kitfold skills --all lists them; --force saves the rule anyway.":
             "没有名为 %@ 的技能。kitfold skills --all 会列出所有技能；加 --force 仍会保存这条规则。",
         "no profile with id %@ (known: %@). --force saves the rule anyway.":

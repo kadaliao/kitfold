@@ -19,6 +19,8 @@ public struct NativeEntry: Hashable, Sendable, Comparable {
     /// The skill it's about (for summaries and the ledger).
     public var skill: String
     public var hides: Bool { ["off", "deny", "false", "disabled"].contains(value) }
+    /// Loads the skill in a reduced form (Claude `name-only`, `user-invocable-only`).
+    public var limits: Bool { RuleState(rawValue: value)?.isLimited == true }
     public static func < (a: NativeEntry, b: NativeEntry) -> Bool { (a.key, a.value) < (b.key, b.value) }
 }
 
@@ -94,6 +96,16 @@ public enum NativeSettings {
         case .codexConfig: return NativeEntry(key: codexKey(path: skillFile), value: "false", skill: name)
         case .openCodePermission: return NativeEntry(key: openCodeKey(name), value: "deny", skill: name)
         case .geminiSettings: return NativeEntry(key: geminiKey(name), value: "disabled", skill: name)
+        }
+    }
+
+    /// The entry that loads `name` in a reduced form (`name-only`, `user-invocable-only`), where the
+    /// agent supports it.
+    static func levelEntry(_ m: SkillDisableMechanism, name: String, level: RuleState) -> NativeEntry? {
+        guard level.isLimited, m.visibilityLevels.contains(level) else { return nil }
+        switch m {
+        case .claudeSettings: return NativeEntry(key: claudeKey(name), value: level.rawValue, skill: name)
+        default: return nil
         }
     }
 

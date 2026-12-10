@@ -36,6 +36,9 @@ extension Translations {
         // Planner.swift: plan summaries, notes and issues
         "“%@” comes from a plugin": "“%@”来自插件",
         "Plugin skills are managed by the agent's plugin system.": "插件技能由 Agent 自己的插件系统管理。",
+        "%@ can't show only the name of “%@”": "%1$@ 无法只显示“%2$@”的名称",
+        "%@ can't keep “%@” for you to invoke only": "%1$@ 无法把“%2$@”设为仅在你调用时加载",
+        "Its settings only switch a skill on or off, so it loads the skill in full.": "它的设置只能打开或关闭一个技能，所以会完整加载这个技能。",
         "%@ can't load “%@”": "%@ 无法加载“%@”",
         "%@. Fix %@ first.": "%@。请先修正 %@。",
         "“%@” is switched off in %@'s settings": "“%@”在 %@ 的设置中被关闭了",
@@ -113,11 +116,15 @@ extension Translations {
         "Kitfold can't add skill settings to %@": "Kitfold 无法向 %@ 添加技能设置",
         "The file defines `skills.config` in a form that an appended `[[skills.config]]` table would break. Use `[[skills.config]]` tables there to let Kitfold manage it.":
             "这个文件里 `skills.config` 的写法会被追加的 `[[skills.config]]` 表破坏。请在那里改用 `[[skills.config]]` 表，Kitfold 才能管理它。",
+        "%@ can't load “%@” in a reduced form here": "%1$@ 在这里无法以受限方式加载“%2$@”",
         "Kitfold can't read %@": "Kitfold 无法读取 %@",
         "It isn't valid %@, so Kitfold won't edit it. Fix the file, then try again.": "它不是有效的 %@，所以 Kitfold 不会编辑它。请修正文件后再试。",
         "Hide %@ from %@; Let %@ load %@ again": "对 %2$@ 隐藏 %1$@；让 %3$@ 重新加载 %4$@",
         "Hide %@ from %@": "对 %2$@ 隐藏 %1$@",
         "Let %@ load %@ again": "让 %@ 重新加载 %@",
+        "Show %@ only the name of %@": "只让 %1$@ 看到 %2$@ 的名称",
+        "Keep %@ out of %@'s context until you invoke it": "把 %1$@ 移出 %2$@ 的上下文，仅在你调用时加载",
+        "Show %@ to %@ in full again": "让 %2$@ 重新完整看到 %1$@",
         "Update %@'s skill settings": "更新 %@ 的技能设置",
         "Changes an entry Kitfold didn't write. Undo restores it. If this file is committed, everyone using the repository gets this setting.":
             "会改动一个不是 Kitfold 写入的设置项。撤销可以恢复它。如果这个文件被提交，使用这个仓库的所有人都会得到这项设置。",

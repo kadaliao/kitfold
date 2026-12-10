@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Visibility levels for skills.** Besides on and off, a skill can now be loaded in a reduced form, to keep an agent's context small:
+  - **Name only** (`name-only`): the model sees just the skill's name, and can still use it; you can still type `/name`.
+  - **Only when you invoke it** (`user-invocable-only`): the model doesn't see the skill at all; it loads when you type `/name`.
+  - Kitfold links the skill as for "on" and writes the level into the agent's own settings, one entry, taken back when the rule goes away. Only Claude Code has these levels today (`skillOverrides` in `settings.json`, or `.claude/settings.local.json` in a project); other agents load the skill in full, and the review says so.
+  - In the app, right-click a cell in the matrix, an agent's page or a skill's "Where agents load it from" grid to pick a level. A cell shows a name-only skill with a tag and an invoke-only one with a hand.
+  - On the command line: `kitfold assign <skill> claude-code --name-only` or `--user-invocable-only`. `kitfold skills` marks them `N` and `U`.
+
+### Changed
+- A rule that switches a skill on for Claude Code now means on in full: if Claude's settings load it as name-only or invoke-only, the review offers to remove that entry (marked caution, and undoable). Before, any level other than off counted as on.
+
 ## [0.5.2] - 2026-11-10
 
 ### Added

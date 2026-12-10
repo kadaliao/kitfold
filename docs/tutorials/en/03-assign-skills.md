@@ -98,6 +98,23 @@ Which file is used in a project is covered in [Per-project setups](06-projects.m
 
 When Kitfold edits a settings file, only that entry changes: every other byte of the file stays, comments and formatting included. The review lists only the entries that change and never shows the file, which may hold API keys. Kitfold remembers which entries it wrote and takes them back when the rule goes away; a file it created is removed once it's empty.
 
+### Name only, or only when you invoke it
+
+Between on and off, Claude Code has two more levels. They keep a skill available while taking less of the model's context:
+
+| Level | The model sees | The model can use it on its own | You can type `/name` |
+|---|---|---|---|
+| On | name and description | yes | yes |
+| Name only | the name only | yes | yes |
+| Only when you invoke it | nothing | no | yes |
+| Off | nothing | no | no |
+
+Right-click a Claude Code cell (in the matrix, on the agent's page, or in a skill's "Where agents load it from" grid) and pick **Name only** or **Only when you invoke it**. The cell shows a tag for name only and a hand for invoke-only. Kitfold links the skill as for "on" if Claude doesn't have it yet, and writes one entry to `skillOverrides`, for example `"deep-research": "name-only"`, in `~/.claude/settings.json` (or `.claude/settings.local.json` in a project). A plain click still switches the skill on or off.
+
+The other agents' settings can only switch a skill on or off, so their cells offer just those two. A rule that asks them for a reduced form anyway (written by hand in `kitfold.json`, or for all agents with `*`) loads the skill in full, and the review says so.
+
+Switching a skill on for Claude Code means on in full: if Claude's settings load it as name-only or invoke-only, the review removes that entry, marked caution.
+
 ## 6. When another agent reads the same folder
 
 As the previous tutorial showed, OpenCode also reads Claude Code's skills folder, `~/.claude/skills`. So when you switch a skill on for Claude Code, the link lands in `~/.claude/skills` and OpenCode loads it too. The pending bar adds "N to check", and the review's "Needs attention" section says:

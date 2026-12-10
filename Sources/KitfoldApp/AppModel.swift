@@ -33,6 +33,10 @@ struct CellState: Equatable {
     var pending: Bool
     /// Why the cell's rule can't take effect (e.g. Codex can't hide a global skill in one project).
     var blocked: String? = nil
+    /// How the agent loads it now, when it does (`name-only`… from the agent's own settings).
+    var level: RuleState = .on
+    /// What the agent's settings can express for a skill (`AgentDescriptor.visibilityLevels`).
+    var levels: [RuleState] = [.on, .off]
 
     var isOn: Bool {
         switch reach {
@@ -41,7 +45,9 @@ struct CellState: Equatable {
         }
     }
     /// What the user will get after applying the draft (best effort, for display).
-    var willBeOn: Bool { rule.map { $0 == .on } ?? isOn }
+    var willBeOn: Bool { rule.map(\.loads) ?? isOn }
+    /// What the agent will load after applying the draft: on, a reduced form, or off.
+    var willBeLevel: RuleState { rule ?? (isOn ? level : .off) }
 }
 
 @MainActor
@@ -297,6 +303,10 @@ final class AppModel {
                 case (.on, false): return L("Give \(what) to all agents in \(place)")
                 case (.off, true): return L("Take \(what) from all agents")
                 case (.off, false): return L("Take \(what) from all agents in \(place)")
+                case (.nameOnly, true): return L("Show all agents only the name of \(what)")
+                case (.nameOnly, false): return L("Show all agents only the name of \(what) in \(place)")
+                case (.userInvocableOnly, true): return L("Let all agents load \(what) only when you invoke it")
+                case (.userInvocableOnly, false): return L("Let all agents load \(what) only when you invoke it in \(place)")
                 case (nil, true): return L("Reset \(what) for all agents")
                 case (nil, false): return L("Reset \(what) for all agents in \(place)")
                 }
@@ -307,6 +317,10 @@ final class AppModel {
             case (.on, false): return L("Give \(what) to \(who) in \(place)")
             case (.off, true): return L("Take \(what) from \(who)")
             case (.off, false): return L("Take \(what) from \(who) in \(place)")
+            case (.nameOnly, true): return L("Show \(who) only the name of \(what)")
+            case (.nameOnly, false): return L("Show \(who) only the name of \(what) in \(place)")
+            case (.userInvocableOnly, true): return L("Let \(who) load \(what) only when you invoke it")
+            case (.userInvocableOnly, false): return L("Let \(who) load \(what) only when you invoke it in \(place)")
             case (nil, true): return L("Reset \(what) for \(who)")
             case (nil, false): return L("Reset \(what) for \(who) in \(place)")
             }
@@ -325,7 +339,9 @@ final class AppModel {
         let ex = snap.exposures(skill: skill, agent: agent, scope: scope)
             .filter { entry == nil || $0.observed.realPath == entry?.path || $0.observed.name == skill }
         var reach: CellState.Reach = .off
+        var level = RuleState.on
         if let e = ex.first(where: \.isActive) {
+            level = e.observed.native.level
             if e.inherited && !scope.isGlobal {
                 reach = .inherited
             } else {
@@ -348,7 +364,8 @@ final class AppModel {
             : plan?.issues(about: ResourceRef(.skill, skill), agents: [agent], scope: scope).first { $0.severity >= .warning }
         return CellState(
             reach: reach, rule: rule, pending: rule != saved,
-            blocked: blocked.map { [$0.title, $0.detail].filter { !$0.isEmpty }.joined(separator: "\n") })
+            blocked: blocked.map { [$0.title, $0.detail].filter { !$0.isEmpty }.joined(separator: "\n") }, level: level,
+            levels: snap.agent(agent)?.adapter.descriptor.visibilityLevels ?? [.on, .off])
     }
 
     /// Plugin skills are owned by the agent's plugin system; assigning them would only leave a dead rule.
@@ -358,18 +375,31 @@ final class AppModel {
     }
 
     func toggle(skill: String, agent: AgentID, scope: Scope) {
+        let c = cell(skill: skill, agent: agent, scope: scope)
+        // Switching back on returns to how the agent loads it now (a reduced form stays as it is).
+        setLevel(skill: skill, agent: agent, scope: scope, c.willBeOn ? .off : c.isOn ? c.level : .on)
+    }
+
+    /// On, a reduced form (`name-only`, `user-invocable-only`) or off, from a cell's menu; nil leaves
+    /// the skill as found.
+    func setLevel(skill: String, agent: AgentID, scope: Scope, _ target: RuleState?) {
+        guard let target else {
+            draft.setRule(ResourceRef(.skill, skill), agent: .agent(agent), scope: scope, state: nil)
+            replan()
+            return
+        }
         if isPluginSkill(skill) {
             toast = L("“\(skill)” comes from a plugin — switch it in the agent's plugin settings.")
             return
         }
         let c = cell(skill: skill, agent: agent, scope: scope)
         let ref = ResourceRef(.skill, skill)
-        let target: RuleState = c.willBeOn ? .off : .on
         // Returning to "what's already on disk" clears the rule instead of pinning it.
         let saved = workspace?.config.state(ref, agent: agent, scope: scope)
-        if saved == nil && ((target == .on) == c.isOn) && c.rule != nil {
+        let onDisk: RuleState = c.isOn ? c.level : .off
+        if saved == nil && target == onDisk && c.rule != nil {
             draft.setRule(ref, agent: .agent(agent), scope: scope, state: nil)
-        } else {
+        } else if c.rule != target {
             draft.setRule(ref, agent: .agent(agent), scope: scope, state: target)
         }
         replan()

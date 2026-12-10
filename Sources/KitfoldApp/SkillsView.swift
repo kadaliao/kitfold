@@ -242,9 +242,11 @@ struct AvailabilityGrid: View {
                         }
                         .frame(minWidth: 150, alignment: .leading)
                         ForEach(model.scopes, id: \.self) { scope in
-                            ReachCell(state: model.cell(skill: skill, agent: a.id, scope: scope), tint: a.adapter.tint) {
-                                model.toggle(skill: skill, agent: a.id, scope: scope)
-                            }
+                            ReachCell(
+                                state: model.cell(skill: skill, agent: a.id, scope: scope), tint: a.adapter.tint,
+                                action: { model.toggle(skill: skill, agent: a.id, scope: scope) },
+                                onLevel: editable ? { model.setLevel(skill: skill, agent: a.id, scope: scope, $0) } : nil
+                            )
                             .disabled(!editable)
                         }
                     }
@@ -263,6 +265,8 @@ struct ReachLegend: View {
             legend("arrow.turn.down.right", L("Via another agent"))
             legend("arrow.down", L("From global"))
             legend("nosign", L("Off in agent settings"))
+            legend("tag", L("Name only"))
+            legend("hand.tap", L("Only when you invoke it"))
             legend("plus", L("Pending"))
         }
         .font(.caption2)
@@ -380,6 +384,13 @@ struct SkillDetail: View {
         if case .disabled(let src, let byKitfold) = ex.observed.native {
             return Pill(text: byKitfold ? L("hidden by Kitfold in \(src)") : L("off in \(src)"), color: .secondary, systemImage: "nosign")
         }
+        if case .limited(_, let src) = ex.observed.native {
+            switch ex.observed.native.level {
+            case .nameOnly: return Pill(text: L("name only in \(src)"), color: .secondary, systemImage: "tag")
+            case .userInvocableOnly: return Pill(text: L("only when you invoke it, in \(src)"), color: .secondary, systemImage: "hand.tap")
+            default: break
+            }
+        }
         if ex.observed.realPath != entry.path { return Pill(text: L("different folder"), color: .orange) }
         switch ex.via {
         case .link(let owned): return Pill(text: owned ? L("Kitfold link") : L("link"), color: .accentColor)
@@ -494,9 +505,11 @@ struct AssignmentMatrix: View {
                                     }
                                 }
                                 ForEach(model.managedAgents) { a in
-                                    ReachCell(state: model.cell(skill: name, agent: a.id, scope: scope), tint: a.adapter.tint) {
-                                        model.toggle(skill: name, agent: a.id, scope: scope)
-                                    }
+                                    ReachCell(
+                                        state: model.cell(skill: name, agent: a.id, scope: scope), tint: a.adapter.tint,
+                                        action: { model.toggle(skill: name, agent: a.id, scope: scope) },
+                                        onLevel: { model.setLevel(skill: name, agent: a.id, scope: scope, $0) }
+                                    )
                                     .frame(width: Self.columnWidth)
                                 }
                                 Spacer()

@@ -102,6 +102,15 @@ public enum SkillDisableMechanism: String, Sendable, Hashable, Codable {
     case codexConfig  // [[skills.config]] enabled = false in $CODEX_HOME/config.toml
     case openCodePermission  // permission.skill { name: deny } in opencode.json
     case geminiSettings  // skills.disabled in settings.json
+
+    /// The rule states this switch can express. Every agent can be given a skill (on) or not
+    /// (off, by link or by its own switch); only some can load one in a reduced form.
+    public var visibilityLevels: [RuleState] {
+        switch self {
+        case .claudeSettings: return [.on, .nameOnly, .userInvocableOnly, .off]
+        case .none, .codexConfig, .openCodePermission, .geminiSettings: return [.on, .off]
+        }
+    }
 }
 
 /// Where Kitfold learned about an agent.
@@ -130,6 +139,9 @@ public struct AgentDescriptor: Sendable, Hashable, Codable, Identifiable {
     public var skillRoots: [SkillRootSpec]
     public var instructionFiles: [InstructionFileSpec]
     public var skillDisable: SkillDisableMechanism
+    /// The rule states Kitfold can carry out for this agent.
+    public var visibilityLevels: [RuleState] { skillDisable.visibilityLevels }
+    public func supports(_ state: RuleState) -> Bool { visibilityLevels.contains(state) }
     /// Plugin / extension skills discovered through the agent's own index.
     public var bundledProvider: BundledProvider?
     /// On a name clash, the global skill beats the project one (Claude Code).

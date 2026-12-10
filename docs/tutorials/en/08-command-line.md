@@ -41,6 +41,8 @@ All the output in this tutorial comes from that demo. Every command was run with
 | `--project <path>` | Work on a project instead of globally. Relative paths are fine; Kitfold uses the folder's git root |
 | `--yes`, `-y` | Actually apply (or undo). Without it you get a preview |
 | `--off` | Switch off (`assign`, `profile`) |
+| `--name-only` | The model sees only the skill's name (`assign`; Claude Code only) |
+| `--user-invocable-only` | The skill loads only when you type `/name` (`assign`; Claude Code only) |
 | `--clear` | Remove the rule and leave things as found (`assign`, `profile`) |
 | `--force` | Save a rule that Kitfold refuses because it can't work (`assign`, `profile`); see [below](#rules-that-cant-work---force) |
 | `--all` | Make `skills` list skills that no agent loads, too |
@@ -243,6 +245,30 @@ Apply 1 file change? Re-run with --yes to apply.
 ```
 
 OpenCode sees `deep-research` through `~/.claude/skills` and the shared folder `~/.agents/skills`. Other agents read those folders too, so deleting a link or the folder would take the skill from them as well. Kitfold changes OpenCode's own setting instead, and only that one entry. For settings files, only the entries that change are shown, never the file (it may hold API keys). [03 Give skills to the agents you choose](03-assign-skills.md) explains why.
+
+### Name only, or only when you invoke it: --name-only, --user-invocable-only
+
+```console
+$ kitfold assign deep-research claude-code --name-only
+  + file ~/.claude/settings.json
+    Show Claude Code only the name of deep-research
+    + skillOverrides › "deep-research": "name-only"
+  ~ edit ~/.kitfold/kitfold.json
+    Save assignments to kitfold.json
+
+Apply 1 file change? Re-run with --yes to apply.
+```
+
+With `--name-only` the model sees only the skill's name; with `--user-invocable-only` it doesn't see the skill at all, and the skill loads when you type `/deep-research`. Both are written to Claude Code's `skillOverrides`, which [03 Give skills to the agents you choose](03-assign-skills.md) explains. `kitfold skills` marks such a skill `N` or `U` after the agent's symbol.
+
+Only Claude Code has these levels. For one other agent, `assign` refuses:
+
+```console
+$ kitfold assign deep-research codex --user-invocable-only
+error: Codex can't load a skill in a reduced form (it supports on, off). --force saves the rule anyway.
+```
+
+With `*`, every agent gets the rule; those without the level load the skill in full, and the preview says so.
 
 ### Leave as found: --clear
 

@@ -22,8 +22,27 @@ public enum AgentSelector: Hashable, Sendable, Codable, CustomStringConvertible 
     }
 }
 
-public enum RuleState: String, Hashable, Sendable, Codable {
-    case on, off
+/// What a rule asks for. Besides on and off, a skill can be loaded in a reduced form when the
+/// agent's own settings support it (`AgentDescriptor.visibilityLevels`):
+///
+/// | state | the model sees | the model can invoke it | you can type /name |
+/// |---|---|---|---|
+/// | `on` | name and description | yes | yes |
+/// | `name-only` | the name only | yes | yes |
+/// | `user-invocable-only` | nothing | no | yes |
+/// | `off` | nothing | no | no |
+///
+/// Profiles are only ever on or off.
+public enum RuleState: String, Hashable, Sendable, Codable, CaseIterable {
+    case on
+    case nameOnly = "name-only"
+    case userInvocableOnly = "user-invocable-only"
+    case off
+
+    /// The skill has to be on disk for the agent (linked, not switched off).
+    public var loads: Bool { self != .off }
+    /// One of the reduced forms between on and off.
+    public var isLimited: Bool { self == .nameOnly || self == .userInvocableOnly }
 }
 
 /// One explicit user intent: "resource R is on/off for agent(s) A in scope S".

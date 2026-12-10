@@ -79,6 +79,8 @@ extension Planner {
         var userRemovals: [NativeRule] = []
         /// The user's entries for a key Kitfold now sets to "off" (replaced).
         var replaced: [NativeRule] = []
+        /// Skills an "on" rule brings back from a reduced form (rather than from off).
+        var widened = Set<String>()
         var issues: [Issue] = []
 
         var names = Set(config.rules.filter { $0.resource.kind == .skill && $0.scope == scope }.map(\.resource.id))
@@ -106,21 +108,41 @@ extension Planner {
                     if let mine = base.rules.last(where: { $0.file == target?.file && $0.key == e.key }) { replaced.append(mine) }
                 }
 
-            case .on:
+            case .on, .nameOnly, .userInvocableOnly:
                 guard let entry = snapshot.skill(named: name) else { continue }
                 if case .bundled = entry.origin { continue }
                 let mine = candidates.filter { $0.realPath == entry.path }
-                guard let first = mine.first,
-                    !mine.contains(where: { !base.state(name: $0.name, skillFile: $0.skillFile).isDisabled })
-                else { continue }
+                guard let first = mine.first else { continue }
+
+                // A reduced form: one entry in the file the agent reads last for this scope says so,
+                // whatever the files before it say. (An agent that can't do it loads the skill in full;
+                // the link pass says so.)
+                if state.isLimited, a.descriptor.supports(state) {
+                    if mine.allSatisfy({ base.state(name: $0.name, skillFile: $0.skillFile).level == state }) { continue }
+                    guard let t = target, let e = NativeSettings.levelEntry(m, name: first.name, level: state) else {
+                        issues.append(
+                            Issue(
+                                .unsupportedLevel, .warning, L("\(a.name) can't load “\(name)” in a reduced form here"),
+                                detail: cantHideHere(a), paths: [first.realPath], agent: a.id, scope: scope, key: name))
+                        continue
+                    }
+                    desired[e.key] = e
+                    if let theirs = base.rules.last(where: { $0.file == t.file && $0.key == e.key }) { replaced.append(theirs) }
+                    continue
+                }
+
+                // On: nothing may switch it off or load it in a reduced form (OpenCode's `ask` is a
+                // permission prompt, not a reduced form, and stays).
+                guard !mine.contains(where: { base.state(name: $0.name, skillFile: $0.skillFile).level == .on }) else { continue }
                 var remaining = base
                 var fixed = false
                 // Up to two rules can stand in the way (an exact entry, then a broader one).
                 for _ in 0..<3 {
-                    guard let rule = remaining.rule(name: first.name, skillFile: first.skillFile), rule.state.isDisabled else {
+                    guard let rule = remaining.rule(name: first.name, skillFile: first.skillFile), rule.state.level != .on else {
                         fixed = true
                         break
                     }
+                    if !rule.state.isDisabled { widened.insert(name) }
                     if let t = target, rule.file == t.file, isExact(rule, name: first.name, skillFile: first.skillFile) {
                         userRemovals.append(rule)
                         remaining = remaining.removing { $0 == rule }
@@ -205,16 +227,33 @@ extension Planner {
             }
         }
         let hidden = additions.filter(\.hides).map(\.skill)
-        let unhidden = dropOwned.filter { desired[$0.key] == nil && NativeEntry(key: $0.key, value: $0.value, skill: "").hides }
-        let shown =
-            (unhidden + userRemovals).map { skillName(forKey: $0.key) } + additions.filter { !$0.hides }.map(\.skill)
-        let summary: String
-        switch (hidden.isEmpty, shown.isEmpty) {
-        case (false, false): summary = L("Hide \(list(Set(hidden))) from \(a.name); Let \(a.name) load \(list(Set(shown))) again")
-        case (false, true): summary = L("Hide \(list(Set(hidden))) from \(a.name)")
-        case (true, false): summary = L("Let \(a.name) load \(list(Set(shown))) again")
-        case (true, true): summary = L("Update \(a.name)'s skill settings")
+        let nameOnly = additions.filter { $0.value == RuleState.nameOnly.rawValue }.map(\.skill)
+        let userOnly = additions.filter { $0.value == RuleState.userInvocableOnly.rawValue }.map(\.skill)
+        // Back on after being off, or back in full after a reduced form.
+        var shown: [String] = []
+        var full: [String] = []
+        for r in dropOwned where desired[r.key] == nil {
+            let e = NativeEntry(key: r.key, value: r.value, skill: "")
+            if e.hides { shown.append(skillName(forKey: r.key)) } else if e.limits { full.append(skillName(forKey: r.key)) }
         }
+        for r in userRemovals {
+            if r.state.isDisabled { shown.append(skillName(forKey: r.key)) } else { full.append(skillName(forKey: r.key)) }
+        }
+        for e in additions where !e.hides && !e.limits {
+            if widened.contains(e.skill) { full.append(e.skill) } else { shown.append(e.skill) }
+        }
+        let summary: String
+        switch (hidden.isEmpty, shown.isEmpty, nameOnly.isEmpty, userOnly.isEmpty, full.isEmpty) {
+        case (false, false, true, true, true):
+            summary = L("Hide \(list(Set(hidden))) from \(a.name); Let \(a.name) load \(list(Set(shown))) again")
+        case (false, true, true, true, true): summary = L("Hide \(list(Set(hidden))) from \(a.name)")
+        case (true, false, true, true, true): summary = L("Let \(a.name) load \(list(Set(shown))) again")
+        case (true, true, false, true, true): summary = L("Show \(a.name) only the name of \(list(Set(nameOnly)))")
+        case (true, true, true, false, true): summary = L("Keep \(list(Set(userOnly))) out of \(a.name)'s context until you invoke it")
+        case (true, true, true, true, false): summary = L("Show \(list(Set(full))) to \(a.name) in full again")
+        default: summary = L("Update \(a.name)'s skill settings")
+        }
+        let named = hidden + shown + nameOnly + userOnly + full
 
         let changesUserEntry = !userRemovals.isEmpty || !replaced.isEmpty
         // A project file the user already had may be in git; one Kitfold created is kept out of it.
@@ -232,7 +271,7 @@ extension Planner {
         plan.changes.append(
             PlannedChange(
                 .writeFile(path: target.file, before: current, after: after), summary: summary, agents: [a.id],
-                scope: scope, resource: (hidden + shown).count == 1 ? ResourceRef(.skill, (hidden + shown)[0]) : nil,
+                scope: scope, resource: Set(named).count == 1 ? ResourceRef(.skill, named[0]) : nil,
                 risk: userRemovals.isEmpty && replaced.isEmpty ? .safe : .caution, note: note,
                 details: NativeSettings.semanticDiff(a, file: target.file, before: current, after: after, env: env),
                 ownership: ownership))
