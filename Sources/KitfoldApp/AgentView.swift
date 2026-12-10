@@ -157,10 +157,12 @@ struct AgentView: View {
         let filtered = reach.filter { q.isEmpty || $0.skill.name.lowercased().contains(q) }
         let groups = Dictionary(grouping: listings(filtered), by: { group($0.main) })
         // Only a managed agent gets what its rules ask for.
-        let pendingAdds = model.draft.rules.filter {
-            a.enabled && $0.resource.kind == .skill && $0.scope == scope && $0.state == .on
-                && ($0.agent == .all || $0.agent == .agent(agentID))
-        }.map(\.resource.id).filter { n in !reach.contains { $0.skill.name == n } }
+        // As the rules resolve for this agent (its own rule beats `*`), in any form that loads.
+        let ruled = Set(model.draft.rules.filter { $0.resource.kind == .skill && $0.scope == scope }.map(\.resource.id))
+        let pendingAdds = ruled.sorted().filter { n in
+            a.enabled && model.draft.state(ResourceRef(.skill, n), agent: agentID, scope: scope)?.loads == true
+                && !reach.contains { $0.skill.name == n }
+        }
         let subtitle =
             scope.isGlobal
             ? L("What \(a.adapter.name) loads everywhere, grouped by how it gets there. Drop skills here to add them.")
@@ -211,7 +213,9 @@ struct AgentView: View {
     func skillRow(name: String, path: String?, a: AgentState, note: String?, alsoIn: [String] = []) -> some View {
         let c = model.cell(skill: name, agent: a.id, scope: scope)
         return HStack(spacing: 8) {
-            ReachCell(state: c, tint: a.adapter.tint) { model.toggle(skill: name, agent: a.id, scope: scope) }
+            ReachCell(
+                state: c, tint: a.adapter.tint, action: { model.toggle(skill: name, agent: a.id, scope: scope) },
+                onLevel: { model.setLevel(skill: name, agent: a.id, scope: scope, $0) })
             Button {
                 model.selectedSkillPath = model.snapshot?.skill(named: name)?.path
                 model.selection = .skills
@@ -234,8 +238,14 @@ struct AgentView: View {
             }
             Spacer()
             let native = a.reachableSkills(in: scope).first(where: { $0.skill.name == name })?.skill.native ?? .enabled
-            if case .disabled(let src, let byKitfold) = native {
+            switch native {
+            case .disabled(let src, let byKitfold):
                 Text(byKitfold ? L("hidden by Kitfold in \(src)") : L("off in \(src)")).font(.caption).foregroundStyle(.secondary)
+            case .limited(_, let src) where native.level == .nameOnly:
+                Text(L("name only in \(src)")).font(.caption).foregroundStyle(.secondary)
+            case .limited(_, let src) where native.level == .userInvocableOnly:
+                Text(L("only when you invoke it, in \(src)")).font(.caption).foregroundStyle(.secondary)
+            default: EmptyView()
             }
         }
         .padding(.leading, 4)

@@ -162,5 +162,23 @@ import Testing
         let pp = NativePolicy.load(adapter: a, scope: .project(home.path("proj")), env: home.env)
         #expect(!pp.state(name: "pdf", skillFile: nil).isDisabled)
         #expect(pp.state(name: "eli5", skillFile: nil) != .enabled)
+        #expect(pp.state(name: "eli5", skillFile: nil).level == .nameOnly)
+        #expect(pp.state(name: "pdf", skillFile: nil).level == .on)
+    }
+
+    @Test func openCodeAskIsNotAReducedForm() {
+        let home = FakeHome()
+        home.write(".config/opencode/opencode.json", #"{"permission": {"skill": {"pdf": "ask"}}}"#)
+        let p = NativePolicy.load(adapter: AgentAdapter(BuiltinAgents.openCode), scope: .global, env: home.env)
+        #expect(p.state(name: "pdf", skillFile: nil).level == .on)
+    }
+
+    @Test func reducedFormsRoundTripInKitfoldJSON() throws {
+        var c = KitfoldConfig()
+        c.setRule(ResourceRef(.skill, "pdf"), agent: .agent(.claudeCode), scope: .global, state: .nameOnly)
+        let data = try JSONEncoder().encode(c)
+        #expect(String(decoding: data, as: UTF8.self).contains(#""state":"name-only""#))
+        let back = try JSONDecoder().decode(KitfoldConfig.self, from: data)
+        #expect(back.state(ResourceRef(.skill, "pdf"), agent: .claudeCode, scope: .global) == .nameOnly)
     }
 }

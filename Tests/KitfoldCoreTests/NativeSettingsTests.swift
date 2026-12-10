@@ -275,6 +275,235 @@ import Testing
         #expect(plan.issues.contains { $0.kind == .unsupported && $0.agent == .claudeCode })
     }
 
+    // MARK: reduced forms (name-only, user-invocable-only)
+
+    @Test func claudeLoadsASkillInAReducedForm() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let original = "{\n  \"model\": \"opus\"\n}\n"
+        h.write(".claude/settings.json", original)
+        let ws = try h.workspace()
+        _ = try ws.library.createSkill(name: "gamma", description: "Gamma")
+        let ref = ResourceRef(.skill, "gamma")
+        let key = h.path(".claude/settings.json") + "#skillOverrides/gamma"
+
+        // Linked like "on", plus one entry in Claude's settings.
+        let plan = try ws.assign(ref, .agent(.claudeCode), .nameOnly)
+        #expect(
+            plan.changes.contains {
+                if case .createSymlink = $0.change { return true }; return false
+            })
+        let change = try #require(plan.changes.first { $0.change.path == h.path(".claude/settings.json") })
+        #expect(change.details == ["+ skillOverrides › \"gamma\": \"name-only\""])
+        #expect(change.summary == "Show Claude Code only the name of gamma")
+        #expect(change.risk == .safe)
+        #expect(ws.store.ownedSettings()[key] == "name-only")
+        var s = ws.snap()
+        let seen = try #require(s.agent(.claudeCode)!.visibleSkills(in: .global).first)
+        #expect(seen.name == "gamma" && seen.native.level == .nameOnly)
+        #expect(ws.plan(ws.config, snapshot: s).changes.isEmpty)  // stable
+
+        // Another reduced form replaces the value in place.
+        let second = try ws.assign(ref, .agent(.claudeCode), .userInvocableOnly).changes.filter { $0.change.path != h.env.configFile }
+        #expect(second.count == 1)
+        #expect(
+            second[0].details == [
+                "− skillOverrides › \"gamma\": \"name-only\"", "+ skillOverrides › \"gamma\": \"user-invocable-only\"",
+            ])
+        #expect(second[0].summary == "Keep gamma out of Claude Code's context until you invoke it")
+        s = ws.snap()
+        #expect(s.agent(.claudeCode)!.visibleSkills(in: .global).first?.native.level == .userInvocableOnly)
+
+        // Plain "on" takes Kitfold's entry back; the link stays.
+        let full = try ws.assign(ref, .agent(.claudeCode), .on)
+        #expect(full.changes.filter { $0.change.path != h.env.configFile }.map(\.summary) == ["Show gamma to Claude Code in full again"])
+        #expect(h.read(".claude/settings.json") == original)
+        #expect(ws.store.ownedSettings()[key] == nil)
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: .global).first?.native.level == .on)
+
+        // Undo brings the reduced form back, ownership included.
+        try ws.undo(try #require(ws.history().first).id)
+        #expect(ws.store.ownedSettings()[key] == "user-invocable-only")
+        // No intent left: link and entry both go.
+        try ws.assign(ref, .agent(.claudeCode), nil)
+        #expect(h.read(".claude/settings.json") == original)
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: .global).isEmpty)
+    }
+
+    @Test func claudeReducedFormInOneProject() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let ws = try h.workspace()
+        _ = try ws.library.createSkill(name: "gamma", description: "Gamma")
+        let ref = ResourceRef(.skill, "gamma")
+        try ws.assign(ref, .agent(.claudeCode), .on)
+        let proj = try project(h, ws)
+
+        try ws.assign(ref, .agent(.claudeCode), .nameOnly, scope: proj)
+        #expect(h.read("proj/.claude/settings.local.json") == "{\n  \"skillOverrides\": {\n    \"gamma\": \"name-only\"\n  }\n}\n")
+        #expect(h.kind(".claude/settings.json") == .missing)
+        let s = ws.snap()
+        #expect(s.agent(.claudeCode)!.visibleSkills(in: proj).first?.native.level == .nameOnly)
+        #expect(s.agent(.claudeCode)!.visibleSkills(in: .global).first?.native.level == .on)
+
+        // A reduced form set globally isn't written again for the project.
+        try ws.assign(ref, .agent(.claudeCode), nil, scope: proj)
+        try ws.assign(ref, .agent(.claudeCode), .nameOnly)
+        let again = try ws.assign(ref, .agent(.claudeCode), .nameOnly, scope: proj)
+        #expect(!again.changes.contains { $0.change.path == h.path("proj/.claude/settings.local.json") })
+        // …and "on" in the project lifts it there only.
+        try ws.assign(ref, .agent(.claudeCode), .on, scope: proj)
+        #expect(h.read("proj/.claude/settings.local.json") == "{\n  \"skillOverrides\": {\n    \"gamma\": \"on\"\n  }\n}\n")
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: proj).first?.native.level == .on)
+    }
+
+    @Test func claudeReducedFormAndTheUsersOwnEntry() throws {
+        let h = FakeHome()
+        h.installAgents()
+        h.skill(".claude/skills/pdf")
+        h.skill(".claude/skills/eli5")
+        let original = "{\n  \"skillOverrides\": {\n    \"pdf\": \"name-only\",\n    \"eli5\": \"on\"\n  }\n}\n"
+        h.write(".claude/settings.json", original)
+        let ws = try h.workspace()
+
+        // The user's "name-only" already does it: nothing to write.
+        let same = try ws.assign(ResourceRef(.skill, "pdf"), .agent(.claudeCode), .nameOnly)
+        #expect(!same.changes.contains { $0.change.path == h.path(".claude/settings.json") })
+        // "on" means in full: the user's entry goes (caution, undoable).
+        let on = try ws.assign(ResourceRef(.skill, "pdf"), .agent(.claudeCode), .on)
+        let change = try #require(on.changes.first { $0.change.path == h.path(".claude/settings.json") })
+        #expect(change.risk == .caution)
+        #expect(change.summary == "Show pdf to Claude Code in full again")
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: .global).first { $0.name == "pdf" }?.native.level == .on)
+        // Off and a reduced form replace the user's value for that skill (caution).
+        let off = try ws.assign(ResourceRef(.skill, "eli5"), .agent(.claudeCode), .userInvocableOnly)
+        #expect(off.changes.first { $0.change.path == h.path(".claude/settings.json") }?.risk == .caution)
+        #expect(h.read(".claude/settings.json")?.contains("\"eli5\": \"user-invocable-only\"") == true)
+    }
+
+    @Test func anAgentWithoutReducedFormsLoadsTheSkillInFull() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let ws = try h.workspace()
+        _ = try ws.library.createSkill(name: "gamma", description: "Gamma")
+        let plan = try ws.assign(ResourceRef(.skill, "gamma"), .agent(.codex), .nameOnly)
+        #expect(plan.changes.contains { $0.change.path == h.path(".codex/skills/gamma") })
+        #expect(!plan.changes.contains { $0.change.path == h.path(".codex/config.toml") })
+        let issue = try #require(plan.issues.first { $0.kind == .unsupportedLevel })
+        #expect(issue.agent == .codex && issue.title == "Codex can't show only the name of “gamma”")
+        #expect(ws.snap().agent(.codex)!.visibleSkills(in: .global).map(\.name) == ["gamma"])
+        #expect(!BuiltinAgents.codex.supports(.nameOnly) && BuiltinAgents.claudeCode.supports(.userInvocableOnly))
+    }
+
+    /// A value Kitfold doesn't know (another string, an object) is the user's: never replaced, never echoed.
+    @Test func claudeEntriesKitfoldCantReadStayAsTheyAre() throws {
+        let h = FakeHome()
+        h.installAgents()
+        h.skill(".claude/skills/pdf")
+        h.skill(".claude/skills/eli5")
+        let original = "{\n  \"skillOverrides\": {\n    \"pdf\": \"sometimes\",\n    \"eli5\": { \"mode\": \"secret-ish\" }\n  }\n}\n"
+        h.write(".claude/settings.json", original)
+        let ws = try h.workspace()
+        let file = h.path(".claude/settings.json")
+
+        let reduced = try ws.assign(ResourceRef(.skill, "pdf"), .agent(.claudeCode), .nameOnly)
+        let off = try ws.assign(ResourceRef(.skill, "eli5"), .agent(.claudeCode), .off)
+        #expect(h.read(".claude/settings.json") == original)
+        #expect(ws.store.ownedSettings().isEmpty)
+        for plan in [reduced, off] {
+            #expect(!plan.changes.contains { $0.change.path == file })
+            let issue = try #require(plan.issues.first { $0.kind == .unsupported && $0.paths == [file] })
+            #expect(issue.title.hasPrefix("Kitfold left Claude Code's own setting for"))
+            let shown = plan.issues.map { $0.title + $0.detail } + plan.changes.flatMap { [$0.summary] + ($0.details ?? []) }
+            #expect(!shown.contains { $0.contains("sometimes") || $0.contains("secret-ish") })
+        }
+    }
+
+    /// Clearing a project's reduced form falls back to the global one, and the preview says so.
+    @Test func clearingAProjectLevelFallsBackToTheGlobalOne() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let ws = try h.workspace()
+        _ = try ws.library.createSkill(name: "gamma", description: "Gamma")
+        let ref = ResourceRef(.skill, "gamma")
+        let proj = try project(h, ws)
+        try ws.assign(ref, .agent(.claudeCode), .nameOnly)
+        try ws.assign(ref, .agent(.claudeCode), .userInvocableOnly, scope: proj)
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: proj).first?.native.level == .userInvocableOnly)
+
+        let cleared = try ws.assign(ref, .agent(.claudeCode), nil, scope: proj)
+        let change = try #require(cleared.changes.first { $0.change.path == h.path("proj/.claude/settings.local.json") })
+        #expect(change.summary == "Show Claude Code only the name of gamma")
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: proj).first?.native.level == .nameOnly)
+        #expect(ws.plan(ws.config, snapshot: ws.snap()).changes.isEmpty)
+    }
+
+    /// "On" for every agent (or from a profile) only needs the skill loaded: a reduced form the user
+    /// wrote stays. Only an "on" rule for Claude Code itself takes it back.
+    @Test func onForEveryAgentKeepsTheUsersReducedForm() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let ws = try h.workspace()
+        _ = try ws.library.createSkill(name: "gamma", description: "Gamma")
+        _ = try ws.library.createProfile(name: "Backend", body: "Prefer Go.", skills: ["gamma"])
+        let original = "{\n  \"skillOverrides\": {\n    \"gamma\": \"name-only\"\n  }\n}\n"
+        h.write(".claude/settings.json", original)
+        let file = h.path(".claude/settings.json")
+
+        let all = try ws.assign(ResourceRef(.skill, "gamma"), .all, .on)
+        #expect(!all.changes.contains { $0.change.path == file })
+        try ws.assign(ResourceRef(.skill, "gamma"), .all, nil)
+        let profile = try ws.assign(ResourceRef(.profile, "backend"), .agent(.claudeCode), .on)
+        #expect(!profile.changes.contains { $0.change.path == file })
+        #expect(h.read(".claude/settings.json") == original)
+        #expect(ws.snap().agent(.claudeCode)!.visibleSkills(in: .global).first { $0.name == "gamma" }?.native.level == .nameOnly)
+
+        let mine = try ws.assign(ResourceRef(.skill, "gamma"), .agent(.claudeCode), .on)
+        #expect(mine.changes.first { $0.change.path == file }?.risk == .caution)
+    }
+
+    /// The context estimate counts what each level keeps in the prompt.
+    @Test func contextEstimateFollowsTheLevel() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let ws = try h.workspace()
+        _ = try ws.library.createSkill(name: "gamma", description: "Twelve chars")
+        let ref = ResourceRef(.skill, "gamma")
+        var expected: [RuleState: Int] = [.on: 5 + 12, .nameOnly: 5, .userInvocableOnly: 0]
+        for level in [RuleState.on, .nameOnly, .userInvocableOnly] {
+            try ws.assign(ref, .agent(.claudeCode), level)
+            let est = ws.snap().contextEstimate(agent: .claudeCode, scope: .global)
+            #expect(est.skillCount == 1)
+            #expect(est.skillChars == expected.removeValue(forKey: level))
+        }
+    }
+
+    /// A profile is on or off; kitfold.json can't make it anything else, read or written.
+    @Test func aProfileCantHaveAReducedForm() throws {
+        let h = FakeHome()
+        h.installAgents()
+        let ws = try h.workspace()
+        _ = try ws.library.createProfile(name: "Backend", body: "Prefer Go.", skills: [])
+        try ws.assign(ResourceRef(.profile, "backend"), .agent(.claudeCode), .on)
+        let block = h.read(".claude/rules/kitfold.md")
+        #expect(block?.contains("Prefer Go.") == true)
+
+        let text = try #require(FS.read(h.env.configFile))
+        let edited = text.replacingOccurrences(of: "\"state\" : \"on\"", with: "\"state\" : \"name-only\"")
+        #expect(edited != text)
+        try FS.write(edited, to: h.env.configFile)
+        #expect(throws: KitfoldError.self) { try ws.reloadConfigIfChanged() }
+        // The rules stay as they were: nothing takes the profile back.
+        #expect(ws.config.state(ResourceRef(.profile, "backend"), agent: .claudeCode, scope: .global) == .on)
+        #expect(ws.plan(ws.config, snapshot: ws.snap()).changes.isEmpty)
+        #expect(h.read(".claude/rules/kitfold.md") == block)
+        #expect(throws: KitfoldError.self) { try h.workspace() }
+
+        var c = ws.config
+        c.rules = [AssignmentRule(ResourceRef(.profile, "backend"), scope: .global, agent: .all, state: .userInvocableOnly)]
+        #expect(throws: KitfoldError.self) { try JSONEncoder().encode(c) }
+    }
+
     @Test func journalIsOwnerOnly() throws {
         let h = FakeHome()
         let ws = try h.workspace()

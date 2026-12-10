@@ -97,12 +97,35 @@ public enum NativeSettings {
         }
     }
 
+    /// The entry that loads `name` in a reduced form (`name-only`, `user-invocable-only`), where the
+    /// agent supports it.
+    static func levelEntry(_ m: SkillDisableMechanism, name: String, level: RuleState) -> NativeEntry? {
+        guard level.isLimited, m.visibilityLevels.contains(level) else { return nil }
+        switch m {
+        case .claudeSettings: return NativeEntry(key: claudeKey(name), value: level.rawValue, skill: name)
+        default: return nil
+        }
+    }
+
     /// An explicit "load it" entry that beats a broader or lower-precedence rule.
     static func showEntry(_ m: SkillDisableMechanism, name: String) -> NativeEntry? {
         switch m {
         case .claudeSettings: return NativeEntry(key: claudeKey(name), value: "on", skill: name)
         case .openCodePermission: return NativeEntry(key: openCodeKey(name), value: "allow", skill: name)
         default: return nil
+        }
+    }
+
+    /// Every per-skill key in a settings file, whatever its value, including values `NativePolicy`
+    /// doesn't understand (another string, an object). Only for the keys `set` replaces.
+    static func presentKeys(in text: String?, _ m: SkillDisableMechanism) -> Set<String> {
+        guard let text, let root = try? JSONEdit.parse(text) else { return [] }
+        switch m {
+        case .claudeSettings:
+            return Set((JSONEdit.object(at: ["skillOverrides"], in: root)?.members ?? []).map { claudeKey($0.key) })
+        case .openCodePermission:
+            return Set((JSONEdit.object(at: ["permission", "skill"], in: root)?.members ?? []).map { openCodeKey($0.key) })
+        case .none, .codexConfig, .geminiSettings: return []
         }
     }
 

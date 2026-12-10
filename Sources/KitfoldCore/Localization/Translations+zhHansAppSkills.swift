@@ -54,6 +54,8 @@ extension Translations {
         "No agent loads it yet.": "还没有 Agent 加载它。",
         "hidden by Kitfold in %@": "已由 Kitfold 在 %@ 中隐藏",
         "off in %@": "已在 %@ 中关闭",
+        "name only in %@": "已在 %@ 中设为仅名称",
+        "only when you invoke it, in %@": "已在 %@ 中设为仅在你调用时加载",
         "also in %@": "也在 %@ 中",
         "The agent finds the same skill in these folders too.": "Agent 在这些目录里也能找到同一个技能。",
         "different folder": "另一个目录",

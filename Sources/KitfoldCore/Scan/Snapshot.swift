@@ -138,6 +138,8 @@ public struct Issue: Identifiable, Hashable, Sendable {
         case conflict, sharedInstructionFile, fallbackChange, missingResource, stillVisible, unsupported, disabledNatively
         /// A link for one agent lands in a folder another agent reads too.
         case sharedSkillFolder
+        /// The rule asks for a reduced form (`name-only`…) the agent's settings can't express.
+        case unsupportedLevel
     }
     public var id: String
     public var severity: Severity
@@ -270,11 +272,18 @@ public struct Snapshot: Sendable {
 
     public func issues(for agent: AgentID) -> [Issue] { issues.filter { $0.affectedAgents.contains(agent) } }
 
-    /// Rough context cost: skill name+description (always in the prompt) plus loaded instruction bytes.
+    /// Rough context cost: what each skill keeps in the prompt (name and description; the name
+    /// alone for `name-only`; nothing for `user-invocable-only`) plus loaded instruction bytes.
     public func contextEstimate(agent: AgentID, scope: Scope) -> ContextEstimate {
         guard let a = self.agent(agent) else { return ContextEstimate() }
         let skills = a.visibleSkills(in: scope)
-        let chars = skills.reduce(0) { $0 + $1.name.count + ($1.skill?.description.count ?? 0) }
+        let chars = skills.reduce(0) { total, s in
+            switch s.native.level {
+            case .on: return total + s.name.count + (s.skill?.description.count ?? 0)
+            case .nameOnly: return total + s.name.count
+            case .userInvocableOnly, .off: return total
+            }
+        }
         var files = a.state(.global).loadedInstructions
         if !scope.isGlobal { files += a.state(scope).loadedInstructions }
         return ContextEstimate(skillCount: skills.count, skillChars: chars, instructionBytes: files.reduce(0) { $0 + $1.byteCount })

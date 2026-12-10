@@ -56,18 +56,23 @@
 |---|---|
 | 自动更新 | 每天检查一次 GitHub 上的最新版本（可关闭），工具栏提示；“安装并重新打开”下载 DMG，核对 SHA-256、同一 Developer ID 团队的签名、Apple 公证和版本号，全部通过才替换当前 App 并重新打开。菜单“检查更新…”、“跳过这个版本”。CLI：`kitfold version`、`kitfold update [--yes]` |
 
+## 未发布
+
+| 模块 | 内容 |
+|---|---|
+| 技能可见性分档 | 规则从“开/关”扩成四档：`on`、`name-only`（模型只看到名称）、`user-invocable-only`（只有你打 /名字 时才加载）、`off`。中间两档写进 Agent 自己的设置，目前只有 Claude Code 支持；矩阵格子右键选档，CLI 用 `--name-only`、`--user-invocable-only` |
+
 ## 已知问题
 
 写教程时发现的问题都已修好，见 [CHANGELOG](../CHANGELOG.md)。新发现、还没修的问题记在 [known-issues](known-issues.md)。
 
 ## 下一步
 
-1. **上下文瘦身模式**：Claude `skillOverrides` 的 `name-only` / `user-invocable-only`，OpenCode 的 `ask`。需要在"开/关"之外给规则加第三种状态。
-2. **OpenCode/Codex 项目级 Profile 隔离**：用 OpenCode 的 `instructions[]` 指向 Kitfold 自己的文件，避免和 Codex 共用 AGENTS.md。
-3. **FSEvents 监听**：取代手动重新扫描，实时提示外部修改和断链；只在窗口打开时运行，不常驻后台。
-4. **CLI `--json` 和 `kitfold check`**：有漂移时返回非零退出码，方便 CI，也方便以后接跨平台外壳。
-5. **Git 源更新**：pull 时检测本地修改，冲突时让用户选择保留哪一方。
-6. **清理过期的原生条目**：比如 Codex 里指向已删除技能的 `[[skills.config]]`（调研时一台机器上 65 条里只有 5 条还有效），给出一键清理（可撤销）。
+1. **OpenCode/Codex 项目级 Profile 隔离**：用 OpenCode 的 `instructions[]` 指向 Kitfold 自己的文件，避免和 Codex 共用 AGENTS.md。
+2. **FSEvents 监听**：取代手动重新扫描，实时提示外部修改和断链；只在窗口打开时运行，不常驻后台。
+3. **CLI `--json` 和 `kitfold check`**：有漂移时返回非零退出码，方便 CI，也方便以后接跨平台外壳。
+4. **Git 源更新**：pull 时检测本地修改，冲突时让用户选择保留哪一方。
+5. **清理过期的原生条目**：比如 Codex 里指向已删除技能的 `[[skills.config]]`（调研时一台机器上 65 条里只有 5 条还有效），给出一键清理（可撤销）。
 
 ## 以后
 

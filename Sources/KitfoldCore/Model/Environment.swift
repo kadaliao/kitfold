@@ -13,6 +13,10 @@ public struct KitfoldEnvironment: Sendable, Hashable {
     public var configDirOverrides: [AgentID: String]
     /// Extra directories to search for agent binaries (GUI apps get a minimal PATH).
     public var extraBinaryDirs: [String]
+    /// Where detection looks up absolute paths outside the home folder (`/Applications/Zed.app`,
+    /// `/opt/homebrew/bin`); empty means this Mac. Tests point it at an empty folder, so what's
+    /// installed on the machine running them doesn't count.
+    public var systemRoot = ""
 
     public init(
         home: String, kitfoldHome: String? = nil, variables: [String: String] = [:],
@@ -43,6 +47,12 @@ public struct KitfoldEnvironment: Sendable, Hashable {
 
     public func expand(_ p: String) -> String { FS.standardize(FS.expandTilde(p, home: home)) }
     public func abbreviate(_ p: String) -> String { FS.abbreviate(p, home: home) }
+    /// `p` expanded, and moved under `systemRoot` when it's an absolute path outside the home folder.
+    public func systemPath(_ p: String) -> String {
+        let e = expand(p)
+        guard !systemRoot.isEmpty, e.hasPrefix("/"), !FS.isInside(e, home) else { return e }
+        return FS.standardize(systemRoot + e)
+    }
 
     // Kitfold layout
     public var libraryDir: String { kitfoldHome + "/library" }
@@ -67,7 +77,8 @@ public struct KitfoldEnvironment: Sendable, Hashable {
         dirs += [
             "~/.local/bin", "~/.bun/bin", "~/.cargo/bin", "~/.npm-global/bin", "~/.volta/bin",
             "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin",
-        ].map(expand)
+        ]
+        dirs = dirs.map(systemPath)
         var seen = Set<String>()
         return dirs.filter { !$0.isEmpty && seen.insert($0).inserted }
     }

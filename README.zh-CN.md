@@ -59,6 +59,7 @@ Kitfold 回答这些问题，并且让你点一下就能安全地改变答案。
 - **实际生效视图**：对每个 Agent、每个项目，算出它真正会加载的内容：自己的目录、共享目录、别的 Agent 的目录、插件、嵌套的 `SKILL.md`，以及被它自己的设置关闭的技能。重复、断链、指令超长都会被标出来。
 - **精确共享与隔离**：可以把技能分配给一个、几个或全部 Agent，全局或按项目都行。Kitfold 把技能链接进那个 Agent 自己的目录；如果别的 Agent 也读这个目录（OpenCode 会读 Claude Code 的），会提醒你。
 - **用 Agent 自己的开关**：链接藏不住的技能（放在共享目录、别的 Agent 的目录里，或者全局开着、只想在某个项目里关掉），Kitfold 会写 Agent 自己的设置：`skillOverrides`、`[[skills.config]]`、`permission.skill`、`skills.disabled`。只改那一条，规则撤掉时也会收回。连这样也做不到时（Codex 没法只在一个项目里隐藏技能），会说明原因。
+- **只给名称，或只在你调用时加载**：除了打开和关闭，Claude Code 还能让模型只看到技能的名称，或者在你打 `/名字` 之前完全看不到它。在格子上点右键就能选，Kitfold 会写进 `skillOverrides`。
 - **Profiles**：可复用的指令集，比如 *Code Reviewer*、*Backend Engineer*，可以附带一组技能。每个 Profile 以一个带标记的块写进各 Agent 自己的文件，文件里的其他内容一律不碰。
 - **删除技能，处处干净**：删除会把技能从每个 Agent 的目录和 skills CLI 的清单里去掉，再移到 Kitfold 的废纸篓。在别处删技能留下的失效链接，也能一次找出、一次移除。
 - **安全优先**：

@@ -9,6 +9,16 @@ public enum NativeSkillState: Hashable, Sendable {
     case limited(mode: String, source: String)
 
     public var isDisabled: Bool { if case .disabled = self { return true }; return false }
+
+    /// The rule state this amounts to. OpenCode's `ask` is a permission prompt, not a visibility
+    /// level, so it counts as on.
+    public var level: RuleState {
+        switch self {
+        case .enabled: return .on
+        case .disabled: return .off
+        case .limited(let mode, _): return RuleState(rawValue: mode).flatMap { $0.isLimited ? $0 : nil } ?? .on
+        }
+    }
 }
 
 /// One entry in an agent's settings that decides whether a skill loads.

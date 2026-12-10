@@ -8,7 +8,7 @@ import KitfoldCore
 //   kitfold agents [--all] [--project <path>]  where each agent looks, which files it loads
 //   kitfold profiles                   profile ids and names
 //   kitfold plan                       changes needed to match kitfold.json
-//   kitfold assign <skill> <agent|*> [--off|--clear] [--project <path>] [--force] [--yes]
+//   kitfold assign <skill> <agent|*> [--off|--name-only|--user-invocable-only|--clear] [--project <path>] [--force] [--yes]
 //   kitfold profile <id> <agent|*> [--off|--clear] [--project <path>] [--force] [--yes]
 //   kitfold delete <skill> [--yes]     take a skill from every agent and move its folder to Kitfold's trash
 //   kitfold clean [--yes]              remove broken skill links from the agents' folders
@@ -93,11 +93,19 @@ let projectArg = option("--project")
 let showAll = flag("--all")
 let clearFlag = flag("--clear")
 let offFlag = flag("--off")
+let nameOnlyFlag = flag("--name-only")
+let userInvocableOnlyFlag = flag("--user-invocable-only")
 let force = flag("--force")
 let wantsHelp = flag("--help") || flag("-h")
 // Anything else that looks like an option is a typo; never guess (`--of` must not mean "on").
 if let unknown = args.first(where: { $0.hasPrefix("-") }) { fail(L("unknown option \(unknown). Try kitfold help")) }
-if clearFlag && offFlag { fail(L("use either --off or --clear")) }
+if [clearFlag, offFlag, nameOnlyFlag, userInvocableOnlyFlag].filter({ $0 }).count > 1 {
+    fail(L("use only one of --off, --name-only, --user-invocable-only and --clear"))
+}
+// The levels are for one skill rule; any other command would quietly ignore them (a profile is on or off).
+if (nameOnlyFlag || userInvocableOnlyFlag) && !wantsHelp && args.first != "assign" {
+    fail(L("--name-only and --user-invocable-only only work with kitfold assign"))
+}
 
 let ws: Workspace
 do { ws = try Workspace(env: env) } catch { fail("\(error)") }
@@ -322,14 +330,21 @@ case "skills":
             } else {
                 cells.append(dim("·"))
             }
+            // A reduced form the agent's settings ask for: a second letter.
+            switch active.first?.observed.native.level {
+            case .nameOnly?: cells[cells.count - 1] += c("N", "33")
+            case .userInvocableOnly?: cells[cells.count - 1] += c("U", "33")
+            default: cells[cells.count - 1] += " "
+            }
         }
         if any || showAll {
-            print(pad(name, width) + cells.map { $0 + "   " }.joined())
+            print(pad(name, width) + cells.map { $0 + "  " }.joined())
         }
     }
     let legend = [
         L("● Kitfold link"), L("○ other link"), L("■ local folder"), L("◆ shared dir"), L("◇ via another agent's dir"),
-        L("n nested in another skill"), L("P plugin"), L("× disabled in agent settings"),
+        L("n nested in another skill"), L("P plugin"), L("× disabled in agent settings"), L("N name only"),
+        L("U only when you invoke it"),
     ]
     print(dim("\n" + legend.joined(separator: "  ")))
 
@@ -377,11 +392,23 @@ case "apply":
     confirmAndApply(ws.plan(ws.config, snapshot: snap), summary: L("Apply kitfold.json"))
 
 case "assign", "profile":
-    expectArgs(2...2, usage: "\(command) <name> <agent|*> [--off|--clear] [--project <path>] [--force] [--yes]")
+    expectArgs(
+        2...2,
+        usage: command == "assign"
+            ? "assign <skill> <agent|*> [--off|--name-only|--user-invocable-only|--clear] [--project <path>] [--force] [--yes]"
+            : "profile <id> <agent|*> [--off|--clear] [--project <path>] [--force] [--yes]")
     let kind: ResourceKind = command == "assign" ? .skill : .profile
     let ref = ResourceRef(kind, args[0])
     let sel = selector(args[1])
-    let state: RuleState? = clearFlag ? nil : (offFlag ? .off : .on)
+    let state: RuleState? =
+        clearFlag ? nil : offFlag ? .off : nameOnlyFlag ? .nameOnly : userInvocableOnlyFlag ? .userInvocableOnly : .on
+    if let state, state.isLimited {
+        // One agent: say now that it can't, rather than saving a rule it would ignore.
+        if case .agent(let id) = sel, let a = allAdapters.first(where: { $0.id == id }), !a.descriptor.supports(state), !force {
+            let levels = Localization.list(a.descriptor.visibilityLevels.map(\.rawValue))
+            fail(L("\(a.name) can't load a skill in a reduced form (it supports \(levels)). --force saves the rule anyway."))
+        }
+    }
     let sc = scope()
     var draft = including(sc, in: ws.config)
     if sel == .all { draft.setAll(ref, scope: sc, state: state) } else { draft.setRule(ref, agent: sel, scope: sc, state: state) }
@@ -404,6 +431,14 @@ case "assign", "profile":
     case (.off, let w?, let p?): summary = L("Take \(what) from \(w) in \(p)")
     case (.off, nil, nil): summary = L("Take \(what) from all agents")
     case (.off, nil, let p?): summary = L("Take \(what) from all agents in \(p)")
+    case (.nameOnly, let w?, nil): summary = L("Show \(w) only the name of \(what)")
+    case (.nameOnly, let w?, let p?): summary = L("Show \(w) only the name of \(what) in \(p)")
+    case (.nameOnly, nil, nil): summary = L("Show all agents only the name of \(what)")
+    case (.nameOnly, nil, let p?): summary = L("Show all agents only the name of \(what) in \(p)")
+    case (.userInvocableOnly, let w?, nil): summary = L("Let \(w) load \(what) only when you invoke it")
+    case (.userInvocableOnly, let w?, let p?): summary = L("Let \(w) load \(what) only when you invoke it in \(p)")
+    case (.userInvocableOnly, nil, nil): summary = L("Let all agents load \(what) only when you invoke it")
+    case (.userInvocableOnly, nil, let p?): summary = L("Let all agents load \(what) only when you invoke it in \(p)")
     case (nil, let w?, nil): summary = L("Reset \(what) for \(w)")
     case (nil, let w?, let p?): summary = L("Reset \(what) for \(w) in \(p)")
     case (nil, nil, nil): summary = L("Reset \(what) for all agents")
@@ -514,7 +549,7 @@ case "help", "-h", "--help":
         """
         kitfold status [--all] | plan | apply [--yes] | profiles
         kitfold skills [--all] [--project <path>] | agents [--all] [--project <path>]
-        kitfold assign <skill> <agent|*> [--off|--clear] [--project <path>] [--force] [--yes]
+        kitfold assign <skill> <agent|*> [--off|--name-only|--user-invocable-only|--clear] [--project <path>] [--force] [--yes]
         kitfold profile <id> <agent|*> [--off|--clear] [--project <path>] [--force] [--yes]
         kitfold delete <skill> [--yes] | clean [--yes]
         kitfold version | update [--yes]

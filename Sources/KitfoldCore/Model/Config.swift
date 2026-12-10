@@ -22,8 +22,27 @@ public enum AgentSelector: Hashable, Sendable, Codable, CustomStringConvertible 
     }
 }
 
-public enum RuleState: String, Hashable, Sendable, Codable {
-    case on, off
+/// What a rule asks for. Besides on and off, a skill can be loaded in a reduced form when the
+/// agent's own settings support it (`AgentDescriptor.visibilityLevels`):
+///
+/// | state | the model sees | the model can invoke it | you can type /name |
+/// |---|---|---|---|
+/// | `on` | name and description | yes | yes |
+/// | `name-only` | the name only | yes | yes |
+/// | `user-invocable-only` | nothing | no | yes |
+/// | `off` | nothing | no | no |
+///
+/// Profiles are only ever on or off.
+public enum RuleState: String, Hashable, Sendable, Codable, CaseIterable {
+    case on
+    case nameOnly = "name-only"
+    case userInvocableOnly = "user-invocable-only"
+    case off
+
+    /// The skill has to be on disk for the agent (linked, not switched off).
+    public var loads: Bool { self != .off }
+    /// One of the reduced forms between on and off.
+    public var isLimited: Bool { self == .nameOnly || self == .userInvocableOnly }
 }
 
 /// One explicit user intent: "resource R is on/off for agent(s) A in scope S".
@@ -180,10 +199,21 @@ public struct KitfoldConfig: Hashable, Sendable, Codable {
         agents = try c.decodeIfPresent([String: AgentSettings].self, forKey: .agents) ?? [:]
         customAgents = try c.decodeIfPresent([CustomAgent].self, forKey: .customAgents) ?? []
         preferences = try c.decodeIfPresent(Preferences.self, forKey: .preferences) ?? Preferences()
+        try validate()
+    }
+
+    /// Reduced forms (`name-only`…) are for skills; a profile is on or off. Checked when kitfold.json
+    /// is read or written, so a hand-edited file can't make the planner take a deployed profile back.
+    public func validate() throws {
+        if let r = rules.first(where: { $0.resource.kind != .skill && $0.state.isLimited }) {
+            throw KitfoldError.invalid(
+                L("kitfold.json sets profile “\(r.resource.id)” to \(r.state.rawValue). A profile is either on or off."))
+        }
     }
 
     /// `customAgents` is written only when there are some, so older files don't change shape.
     public func encode(to encoder: Encoder) throws {
+        try validate()
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(version, forKey: .version)
         try c.encode(sources, forKey: .sources)

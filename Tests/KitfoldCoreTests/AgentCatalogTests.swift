@@ -220,6 +220,27 @@ import Testing
     }
 }
 
+extension AgentCatalogTests {
+    /// Detection reads apps and commands outside the home folder through `systemRoot`, so the machine
+    /// running the tests (with Zed in /Applications or /opt/homebrew/bin) can't add agents to them.
+    @Test func detectionOutsideHomeFollowsTheSystemRoot() throws {
+        let h = FakeHome()
+        let zed = try #require(AgentCatalog.adapters.first { $0.id == AgentID("zed") })
+        #expect(!AgentProbe.probe(zed, env: h.env, runVersion: false).isInstalled)
+        try FileManager.default.createDirectory(atPath: h.path(".system/Applications/Zed.app"), withIntermediateDirectories: true)
+        #expect(AgentProbe.probe(zed, env: h.env, runVersion: false).marker == h.path(".system/Applications/Zed.app"))
+        try FileManager.default.removeItem(atPath: h.path(".system/Applications/Zed.app"))
+        h.write(".system/opt/homebrew/bin/zed", "")
+        chmod(h.path(".system/opt/homebrew/bin/zed"), 0o755)
+        #expect(AgentProbe.probe(zed, env: h.env, runVersion: false).binaryPath == h.path(".system/opt/homebrew/bin/zed"))
+        // Inside the home folder nothing moves, and without a system root nothing does.
+        #expect(h.env.systemPath("~/.local/bin") == h.path(".local/bin"))
+        var real = h.env
+        real.systemRoot = ""
+        #expect(real.systemPath("/Applications/Zed.app") == "/Applications/Zed.app")
+    }
+}
+
 @Suite struct DeleteEverywhereTests {
     @Test func deletingTakesTheSkillOutOfEveryAgentsFolder() throws {
         let h = FakeHome()

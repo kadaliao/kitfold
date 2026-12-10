@@ -41,6 +41,8 @@ KITFOLD_LANG=zh-Hans make demo DIR=/tmp/kf-demo
 | `--project <路径>` | 作用于某个项目，而不是全局。可以用相对路径，Kitfold 会找到它的 git 根目录 |
 | `--yes`、`-y` | 真正应用或撤销。不加只预览 |
 | `--off` | 关闭（`assign`、`profile`） |
+| `--name-only` | 模型只看到技能的名称（`assign`；只有 Claude Code 支持） |
+| `--user-invocable-only` | 只在你打 `/名字` 时加载（`assign`；只有 Claude Code 支持） |
 | `--clear` | 清除规则，恢复原样（`assign`、`profile`） |
 | `--force` | 不会生效的规则也照样保存（`assign`、`profile`），见下文“不会生效的规则不保存” |
 | `--all` | 让 `skills` 也列出没有任何 Agent 加载的技能 |
@@ -243,6 +245,30 @@ $ kitfold assign deep-research opencode --off
 ```
 
 OpenCode 是通过 `~/.claude/skills` 和共享目录 `~/.agents/skills` 看到 `deep-research` 的，这两个目录别的 Agent 也在读，删掉链接或目录会连累它们。所以 Kitfold 改的是 OpenCode 自己的设置，而且只改这一条。设置文件只显示变化的条目，不显示原文（里面可能有 API key）。原因详见 [03 把技能分给指定的 Agent](03-assign-skills.md)。
+
+### 只给名称或只在你调用时：--name-only、--user-invocable-only
+
+```console
+$ kitfold assign deep-research claude-code --name-only
+  + 文件 ~/.claude/settings.json
+    只让 Claude Code 看到 deep-research 的名称
+    + skillOverrides › "deep-research": "name-only"
+  ~ 修改 ~/.kitfold/kitfold.json
+    把分配保存到 kitfold.json
+
+要应用 1 处文件变更吗？加上 --yes 重新运行即可应用。
+```
+
+`--name-only` 让模型只看到技能的名称；`--user-invocable-only` 让模型完全看不到它，你打 `/deep-research` 时才加载。两者都写进 Claude Code 的 `skillOverrides`，详见 [03 把技能分给指定的 Agent](03-assign-skills.md)。`kitfold skills` 会在 Agent 的符号后面标上 `N` 或 `U`。其他命令不接受这两个选项，免得误带进 `delete` 或 `apply`。
+
+只有 Claude Code 有这两档。只针对别的 Agent 时，`assign` 会拒绝：
+
+```console
+$ kitfold assign deep-research codex --user-invocable-only
+错误：Codex 无法以受限方式加载技能（它只支持 on、off）。加 --force 仍会保存这条规则。
+```
+
+用 `*` 时每个 Agent 都会得到这条规则；不支持这一档的 Agent 完整加载技能，预览里会说明。
 
 ### 恢复原样：--clear
 

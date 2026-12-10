@@ -106,18 +106,40 @@ extension Planner {
                     if let mine = base.rules.last(where: { $0.file == target?.file && $0.key == e.key }) { replaced.append(mine) }
                 }
 
-            case .on:
+            case .on, .nameOnly, .userInvocableOnly:
                 guard let entry = snapshot.skill(named: name) else { continue }
                 if case .bundled = entry.origin { continue }
                 let mine = candidates.filter { $0.realPath == entry.path }
-                guard let first = mine.first,
-                    !mine.contains(where: { !base.state(name: $0.name, skillFile: $0.skillFile).isDisabled })
-                else { continue }
+                guard let first = mine.first else { continue }
+
+                // A reduced form: one entry in the file the agent reads last for this scope says so,
+                // whatever the files before it say. (An agent that can't do it loads the skill in full;
+                // the link pass says so.)
+                if state.isLimited, a.descriptor.supports(state) {
+                    if mine.allSatisfy({ base.state(name: $0.name, skillFile: $0.skillFile).level == state }) { continue }
+                    guard let t = target, let e = NativeSettings.levelEntry(m, name: first.name, level: state) else {
+                        issues.append(
+                            Issue(
+                                .unsupportedLevel, .warning, L("\(a.name) can't load “\(name)” in a reduced form here"),
+                                detail: cantHideHere(a), paths: [first.realPath], agent: a.id, scope: scope, key: name))
+                        continue
+                    }
+                    desired[e.key] = e
+                    if let theirs = base.rules.last(where: { $0.file == t.file && $0.key == e.key }) { replaced.append(theirs) }
+                    continue
+                }
+
+                // On: nothing may switch it off. Only an "on" rule for this agent alone also takes back
+                // a reduced form; "on" from a profile or for every agent just needs the skill loaded, so
+                // a `name-only` the user wrote stays. (OpenCode's `ask` is a permission prompt and stays.)
+                let explicit = config.rule(ResourceRef(.skill, name), agent: .agent(a.id), scope: scope)?.state == .on
+                func inTheWay(_ s: NativeSkillState) -> Bool { explicit ? s.level != .on : s.isDisabled }
+                guard mine.allSatisfy({ inTheWay(base.state(name: $0.name, skillFile: $0.skillFile)) }) else { continue }
                 var remaining = base
                 var fixed = false
                 // Up to two rules can stand in the way (an exact entry, then a broader one).
                 for _ in 0..<3 {
-                    guard let rule = remaining.rule(name: first.name, skillFile: first.skillFile), rule.state.isDisabled else {
+                    guard let rule = remaining.rule(name: first.name, skillFile: first.skillFile), inTheWay(rule.state) else {
                         fixed = true
                         break
                     }
@@ -140,6 +162,21 @@ extension Planner {
                             detail: cantShow(a, scope: scope, blocker: blocker), paths: [first.realPath], agent: a.id, scope: scope,
                             key: name))
                 }
+            }
+        }
+        // An entry Kitfold can't read (a value it doesn't know, an object) stays as the user wrote it.
+        if let t = target {
+            let known = Set(policy.rules.filter { $0.file == t.file }.map(\.key))
+            let unknown = NativeSettings.presentKeys(in: current, m).subtracting(known)
+            for key in desired.keys.sorted() where unknown.contains(key) {
+                guard let e = desired.removeValue(forKey: key) else { continue }
+                issues.append(
+                    Issue(
+                        .unsupported, .warning, L("Kitfold left \(a.name)'s own setting for “\(e.skill)” as it is"),
+                        detail: L(
+                            "\(ab(t.file)) already has an entry for it with a value Kitfold doesn't recognize. Change or remove that entry yourself."
+                        ),
+                        paths: [t.file], agent: a.id, scope: scope, key: e.skill))
             }
         }
         plan.issues += issues
@@ -204,17 +241,38 @@ extension Planner {
                 ownership.append(OwnershipEdit(key: ledgerKey(e.key), value: e.value, skill: e.skill, ownedBefore: false, ownedAfter: true))
             }
         }
-        let hidden = additions.filter(\.hides).map(\.skill)
-        let unhidden = dropOwned.filter { desired[$0.key] == nil && NativeEntry(key: $0.key, value: $0.value, skill: "").hides }
-        let shown =
-            (unhidden + userRemovals).map { skillName(forKey: $0.key) } + additions.filter { !$0.hides }.map(\.skill)
-        let summary: String
-        switch (hidden.isEmpty, shown.isEmpty) {
-        case (false, false): summary = L("Hide \(list(Set(hidden))) from \(a.name); Let \(a.name) load \(list(Set(shown))) again")
-        case (false, true): summary = L("Hide \(list(Set(hidden))) from \(a.name)")
-        case (true, false): summary = L("Let \(a.name) load \(list(Set(shown))) again")
-        case (true, true): summary = L("Update \(a.name)'s skill settings")
+        // Say what the agent loads afterwards, from the settings as they'll be: clearing a project's
+        // entry may fall back to a global one rather than to "on".
+        let afterPolicy = NativePolicy.load(adapter: a, scope: scope, env: env) { f in f == target.file ? after : read(f) }
+        var hidden: [String] = [], shown: [String] = [], nameOnly: [String] = [], userOnly: [String] = [], full: [String] = []
+        let touched = additions.map(\.key) + dropOwned.map(\.key) + userRemovals.map(\.key)
+        var seenSkills = Set<String>()
+        for key in touched {
+            let name = additions.first(where: { $0.key == key })?.skill ?? skillName(forKey: key)
+            let file = skillFile(forKey: key, name: name)
+            guard seenSkills.insert(name + "\u{0}" + (file ?? "")).inserted else { continue }
+            let was = policy.state(name: name, skillFile: file).level
+            let now = afterPolicy.state(name: name, skillFile: file).level
+            guard was != now else { continue }
+            switch now {
+            case .off: hidden.append(name)
+            case .nameOnly: nameOnly.append(name)
+            case .userInvocableOnly: userOnly.append(name)
+            case .on: if was == .off { shown.append(name) } else { full.append(name) }
+            }
         }
+        let summary: String
+        switch (hidden.isEmpty, shown.isEmpty, nameOnly.isEmpty, userOnly.isEmpty, full.isEmpty) {
+        case (false, false, true, true, true):
+            summary = L("Hide \(list(Set(hidden))) from \(a.name); Let \(a.name) load \(list(Set(shown))) again")
+        case (false, true, true, true, true): summary = L("Hide \(list(Set(hidden))) from \(a.name)")
+        case (true, false, true, true, true): summary = L("Let \(a.name) load \(list(Set(shown))) again")
+        case (true, true, false, true, true): summary = L("Show \(a.name) only the name of \(list(Set(nameOnly)))")
+        case (true, true, true, false, true): summary = L("Keep \(list(Set(userOnly))) out of \(a.name)'s context until you invoke it")
+        case (true, true, true, true, false): summary = L("Show \(list(Set(full))) to \(a.name) in full again")
+        default: summary = L("Update \(a.name)'s skill settings")
+        }
+        let named = hidden + shown + nameOnly + userOnly + full
 
         let changesUserEntry = !userRemovals.isEmpty || !replaced.isEmpty
         // A project file the user already had may be in git; one Kitfold created is kept out of it.
@@ -232,10 +290,17 @@ extension Planner {
         plan.changes.append(
             PlannedChange(
                 .writeFile(path: target.file, before: current, after: after), summary: summary, agents: [a.id],
-                scope: scope, resource: (hidden + shown).count == 1 ? ResourceRef(.skill, (hidden + shown)[0]) : nil,
+                scope: scope, resource: Set(named).count == 1 ? ResourceRef(.skill, named[0]) : nil,
                 risk: userRemovals.isEmpty && replaced.isEmpty ? .safe : .caution, note: note,
                 details: NativeSettings.semanticDiff(a, file: target.file, before: current, after: after, env: env),
                 ownership: ownership))
+    }
+
+    /// The SKILL.md an entry is about: Codex entries name it; others go by the skill's name.
+    func skillFile(forKey key: String, name: String) -> String? {
+        let prefix = "skills.config/path:"
+        if key.hasPrefix(prefix) { return String(key.dropFirst(prefix.count)) }
+        return snapshot.skill(named: name)?.skillFile
     }
 
     /// The skill an entry is about (Codex entries name a SKILL.md path).

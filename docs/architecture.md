@@ -58,7 +58,16 @@ Tests/KitfoldCoreTests/   假 HOME 中的端到端测试
 - **AgentID**：`claude-code` / `codex` / `opencode` / `gemini-cli`。
 - **Scope**：`global` 或 `project:<绝对路径>`（项目根取 git 根）。
 - **ResourceRef**：`skill:<name>` 或 `profile:<id>`。技能按 **name** 标识。这是 Agent 自己识别技能的方式；同名的多个目录会被标出来，由用户处理。
-- **AssignmentRule**：`(resource, scope, agent | "*", on | off)`。
+- **AssignmentRule**：`(resource, scope, agent | "*", state)`。技能的 state 有四档，Profile 只有 on / off（`KitfoldConfig.validate` 在读写 kitfold.json 时检查，Profile 写了中间两档就整份不加载，沿用原来的规则）：
+
+  | state | 模型看得到 | 模型能自己调用 | 用户能打 /名字 |
+  |---|---|---|---|
+  | `on` | 名称 + 描述 | 能 | 能 |
+  | `name-only` | 只有名称 | 能 | 能 |
+  | `user-invocable-only` | 看不到 | 不能 | 能 |
+  | `off` | 看不到 | 不能 | 不能 |
+
+  中间两档要靠 Agent 自己的设置实现，哪个 Agent 支持哪几档写在 `SkillDisableMechanism.visibilityLevels`（目前只有 Claude Code 的 `skillOverrides` 支持全部四档）。对不支持的 Agent，这两档按 on 处理：照常链接、完整加载，并给出 `unsupportedLevel` 提示。
   - **只记录用户明确表达的意图。** 没有规则 = 不表态 = 保持现状。所以首次启动是零变更、只读的。
   - 解析时具体 Agent 的规则优先于 `*`；`*` 也覆盖以后新增的 Agent。
   - Profile 规则为 on 时，Profile 自带的 skills 自动视为 on，除非某条技能规则显式 off。
@@ -124,7 +133,9 @@ kitfold.json（草稿） ─┐
   - 先把"Kitfold 自己写的条目"从策略里去掉，看看这个 Agent 在删链接、建链接之后还会不会加载这个技能，以此决定需不需要隐藏；
   - 项目作用域在本次计划写出的全局文本之上计算，所以全局刚隐藏的技能不会在项目里重复写；
   - 规则撤掉了，对应条目自然就不在"需要"的集合里，于是被收回。
-- 规则为 on 但被关着时：
+- 规则为 `name-only` / `user-invocable-only` 时：先照 on 建链接，再在目标文件里写一条对应的值（Claude 是 `skillOverrides › "pdf": "name-only"`）。目标文件是这个作用域里 Agent 最后读的那个，所以前面文件里的设置都会被它盖过。Agent 已经按这一档加载（比如用户自己写了同样的值，或全局已经写过）就不写；目标文件里有一条用户写的同名条目时直接替换（caution，可撤销）。
+- 目标文件里有同名条目、但值 Kitfold 认不出（别的字符串、对象）时一律不写，生成 Issue；预览里不回显那个值。
+- 规则为 on 但被关着时；或者这个 Agent 自己有一条 on 规则、技能却只按受限方式加载时（`*` 或 Profile 带来的 on 只保证会加载，不收回受限档位；OpenCode 的 `ask` 是权限确认，不算受限，保持不动）：
   - 目标文件里正好有一条点名这个技能的用户条目，就把它删掉（caution，可撤销）；
   - 否则 Claude 写 `"on"`、OpenCode 写 `"allow"` 去覆盖更宽的规则；
   - 都做不到（Gemini 的列表按并集合并、Codex 没有项目级），就生成 Issue 说明原因。

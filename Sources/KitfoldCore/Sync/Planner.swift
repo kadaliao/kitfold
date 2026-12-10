@@ -52,7 +52,9 @@ public struct Planner {
 
     // MARK: skills
 
-    /// Explicit rule first; otherwise "on" if an assigned profile bundles the skill.
+    /// Explicit rule first; otherwise "on" if an assigned profile bundles the skill. A reduced form
+    /// (`name-only`…) stays in the result even for an agent that can't do it: links treat it as on,
+    /// and the settings pass explains what the agent does instead.
     public func desiredSkill(_ name: String, agent: AgentID, scope: Scope) -> (state: RuleState?, viaProfile: String?) {
         if let s = config.state(ResourceRef(.skill, name), agent: agent, scope: scope) { return (s, nil) }
         for p in snapshot.profiles where p.skills.contains(name) {
@@ -84,9 +86,9 @@ public struct Planner {
             let ref = ResourceRef(.skill, name)
             let exposures = snapshot.exposures(skill: name, agent: a.id, scope: scope)
                 .filter { !removed.contains($0.observed.entryPath) }
-            if additions != (state == .on) { continue }
+            if additions != (state?.loads == true) { continue }
             switch state {
-            case .on:
+            case .on, .nameOnly, .userInvocableOnly:
                 guard let entry = snapshot.skill(named: name) else { continue }  // see noteMissingSkills
                 if case .bundled = entry.origin {
                     plan.issues.append(
@@ -102,6 +104,16 @@ public struct Planner {
                             detail: L("\(why). Fix \(ab(entry.skillFile)) first."), paths: [entry.skillFile], agent: a.id, scope: scope,
                             key: name))
                     continue
+                }
+                // Only that the level isn't there: whether the agent gets the skill at all is up to the checks below.
+                if let level = state, level.isLimited, !a.descriptor.supports(level) {
+                    plan.issues.append(
+                        Issue(
+                            .unsupportedLevel, .warning,
+                            level == .nameOnly
+                                ? L("\(a.name) can't show only the name of “\(name)”")
+                                : L("\(a.name) can't keep “\(name)” for you to invoke only"),
+                            detail: L("Its settings only switch a skill on or off."), agent: a.id, scope: scope, key: name))
                 }
                 let same = exposures.filter { $0.observed.realPath == entry.path }
                 if same.contains(where: \.isActive) { continue }  // already visible
@@ -279,7 +291,7 @@ public struct Planner {
                 var profiles: [String] = []
                 for a in snapshot.managedAgents {
                     let wanted = desiredSkill(name, agent: a.id, scope: scope)
-                    guard wanted.state == .on else { continue }
+                    guard wanted.state?.loads == true else { continue }
                     agents.append(a)
                     if let id = wanted.viaProfile, !profiles.contains("“\(snapshot.profileName(id))”") {
                         profiles.append("“\(snapshot.profileName(id))”")
