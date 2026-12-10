@@ -97,16 +97,6 @@ public struct Planner {
                             detail: L("Plugin skills are managed by the agent's plugin system."), agent: a.id, scope: scope, key: name))
                     continue
                 }
-                if let level = state, level.isLimited, !a.descriptor.supports(level) {
-                    plan.issues.append(
-                        Issue(
-                            .unsupportedLevel, .warning,
-                            level == .nameOnly
-                                ? L("\(a.name) can't show only the name of “\(name)”")
-                                : L("\(a.name) can't keep “\(name)” for you to invoke only"),
-                            detail: L("Its settings only switch a skill on or off, so it loads the skill in full."), agent: a.id,
-                            scope: scope, key: name))
-                }
                 if let why = a.descriptor.skipReason(entry) {
                     plan.issues.append(
                         Issue(
@@ -114,6 +104,16 @@ public struct Planner {
                             detail: L("\(why). Fix \(ab(entry.skillFile)) first."), paths: [entry.skillFile], agent: a.id, scope: scope,
                             key: name))
                     continue
+                }
+                // Only that the level isn't there: whether the agent gets the skill at all is up to the checks below.
+                if let level = state, level.isLimited, !a.descriptor.supports(level) {
+                    plan.issues.append(
+                        Issue(
+                            .unsupportedLevel, .warning,
+                            level == .nameOnly
+                                ? L("\(a.name) can't show only the name of “\(name)”")
+                                : L("\(a.name) can't keep “\(name)” for you to invoke only"),
+                            detail: L("Its settings only switch a skill on or off."), agent: a.id, scope: scope, key: name))
                 }
                 let same = exposures.filter { $0.observed.realPath == entry.path }
                 if same.contains(where: \.isActive) { continue }  // already visible

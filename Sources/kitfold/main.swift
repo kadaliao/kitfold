@@ -102,6 +102,10 @@ if let unknown = args.first(where: { $0.hasPrefix("-") }) { fail(L("unknown opti
 if [clearFlag, offFlag, nameOnlyFlag, userInvocableOnlyFlag].filter({ $0 }).count > 1 {
     fail(L("use only one of --off, --name-only, --user-invocable-only and --clear"))
 }
+// The levels are for one skill rule; any other command would quietly ignore them (a profile is on or off).
+if (nameOnlyFlag || userInvocableOnlyFlag) && !wantsHelp && args.first != "assign" {
+    fail(L("--name-only and --user-invocable-only only work with kitfold assign"))
+}
 
 let ws: Workspace
 do { ws = try Workspace(env: env) } catch { fail("\(error)") }
@@ -399,7 +403,6 @@ case "assign", "profile":
     let state: RuleState? =
         clearFlag ? nil : offFlag ? .off : nameOnlyFlag ? .nameOnly : userInvocableOnlyFlag ? .userInvocableOnly : .on
     if let state, state.isLimited {
-        if kind == .profile { fail(L("a profile is either on or off; --name-only and --user-invocable-only are for skills")) }
         // One agent: say now that it can't, rather than saving a rule it would ignore.
         if case .agent(let id) = sel, let a = allAdapters.first(where: { $0.id == id }), !a.descriptor.supports(state), !force {
             let levels = Localization.list(a.descriptor.visibilityLevels.map(\.rawValue))

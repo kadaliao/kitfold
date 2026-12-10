@@ -19,8 +19,6 @@ public struct NativeEntry: Hashable, Sendable, Comparable {
     /// The skill it's about (for summaries and the ledger).
     public var skill: String
     public var hides: Bool { ["off", "deny", "false", "disabled"].contains(value) }
-    /// Loads the skill in a reduced form (Claude `name-only`, `user-invocable-only`).
-    public var limits: Bool { RuleState(rawValue: value)?.isLimited == true }
     public static func < (a: NativeEntry, b: NativeEntry) -> Bool { (a.key, a.value) < (b.key, b.value) }
 }
 
@@ -115,6 +113,19 @@ public enum NativeSettings {
         case .claudeSettings: return NativeEntry(key: claudeKey(name), value: "on", skill: name)
         case .openCodePermission: return NativeEntry(key: openCodeKey(name), value: "allow", skill: name)
         default: return nil
+        }
+    }
+
+    /// Every per-skill key in a settings file, whatever its value, including values `NativePolicy`
+    /// doesn't understand (another string, an object). Only for the keys `set` replaces.
+    static func presentKeys(in text: String?, _ m: SkillDisableMechanism) -> Set<String> {
+        guard let text, let root = try? JSONEdit.parse(text) else { return [] }
+        switch m {
+        case .claudeSettings:
+            return Set((JSONEdit.object(at: ["skillOverrides"], in: root)?.members ?? []).map { claudeKey($0.key) })
+        case .openCodePermission:
+            return Set((JSONEdit.object(at: ["permission", "skill"], in: root)?.members ?? []).map { openCodeKey($0.key) })
+        case .none, .codexConfig, .geminiSettings: return []
         }
     }
 

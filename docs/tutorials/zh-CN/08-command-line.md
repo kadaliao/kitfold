@@ -259,7 +259,7 @@ $ kitfold assign deep-research claude-code --name-only
 要应用 1 处文件变更吗？加上 --yes 重新运行即可应用。
 ```
 
-`--name-only` 让模型只看到技能的名称；`--user-invocable-only` 让模型完全看不到它，你打 `/deep-research` 时才加载。两者都写进 Claude Code 的 `skillOverrides`，详见 [03 把技能分给指定的 Agent](03-assign-skills.md)。`kitfold skills` 会在 Agent 的符号后面标上 `N` 或 `U`。
+`--name-only` 让模型只看到技能的名称；`--user-invocable-only` 让模型完全看不到它，你打 `/deep-research` 时才加载。两者都写进 Claude Code 的 `skillOverrides`，详见 [03 把技能分给指定的 Agent](03-assign-skills.md)。`kitfold skills` 会在 Agent 的符号后面标上 `N` 或 `U`。其他命令不接受这两个选项，免得误带进 `delete` 或 `apply`。
 
 只有 Claude Code 有这两档。只针对别的 Agent 时，`assign` 会拒绝：
 

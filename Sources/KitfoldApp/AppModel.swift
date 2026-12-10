@@ -27,8 +27,10 @@ struct CellState: Equatable {
         case disabledNatively
     }
     var reach: Reach
-    /// Explicit rule in the draft (nil = no opinion).
+    /// Explicit rule in the draft (nil = no opinion), for this agent or for every agent.
     var rule: RuleState?
+    /// The rule is this agent's own, not the one for every agent (only that one can be cleared here).
+    var ownRule = false
     /// Draft differs from saved config for this cell.
     var pending: Bool
     /// Why the cell's rule can't take effect (e.g. Codex can't hide a global skill in one project).
@@ -46,8 +48,12 @@ struct CellState: Equatable {
     }
     /// What the user will get after applying the draft (best effort, for display).
     var willBeOn: Bool { rule.map(\.loads) ?? isOn }
-    /// What the agent will load after applying the draft: on, a reduced form, or off.
-    var willBeLevel: RuleState { rule ?? (isOn ? level : .off) }
+    /// What the agent will load after applying the draft: on, a reduced form, or off. "On" for every
+    /// agent keeps a reduced form the agent's settings already have.
+    var willBeLevel: RuleState {
+        guard let rule else { return isOn ? level : .off }
+        return rule == .on && !ownRule && isOn ? level : rule
+    }
 }
 
 @MainActor
@@ -332,9 +338,13 @@ final class AppModel {
     // MARK: rule editing (the single source of truth)
 
     func cell(skill: String, agent: AgentID, scope: Scope) -> CellState {
-        let rule = draft.state(ResourceRef(.skill, skill), agent: agent, scope: scope)
-        let saved = workspace?.config.state(ResourceRef(.skill, skill), agent: agent, scope: scope)
-        guard let snap = snapshot else { return CellState(reach: .off, rule: rule, pending: rule != saved) }
+        let ref = ResourceRef(.skill, skill)
+        let rule = draft.state(ref, agent: agent, scope: scope)
+        let saved = workspace?.config.state(ref, agent: agent, scope: scope)
+        let own = draft.rule(ref, agent: .agent(agent), scope: scope)?.state
+        // An own "on" over a `*` "on" resolves the same but takes back a reduced form.
+        let pending = rule != saved || own != workspace?.config.rule(ref, agent: .agent(agent), scope: scope)?.state
+        guard let snap = snapshot else { return CellState(reach: .off, rule: rule, ownRule: own != nil, pending: pending) }
         let entry = snap.skill(named: skill)
         let ex = snap.exposures(skill: skill, agent: agent, scope: scope)
             .filter { entry == nil || $0.observed.realPath == entry?.path || $0.observed.name == skill }
@@ -361,9 +371,12 @@ final class AppModel {
         let blocked =
             rule == nil
             ? nil
-            : plan?.issues(about: ResourceRef(.skill, skill), agents: [agent], scope: scope).first { $0.severity >= .warning }
+            : plan?.issues(about: ResourceRef(.skill, skill), agents: [agent], scope: scope).first {
+                // A level the agent lacks doesn't stop the switch: the skill still loads, in full.
+                $0.severity >= .warning && $0.kind != .unsupportedLevel
+            }
         return CellState(
-            reach: reach, rule: rule, pending: rule != saved,
+            reach: reach, rule: rule, ownRule: own != nil, pending: pending,
             blocked: blocked.map { [$0.title, $0.detail].filter { !$0.isEmpty }.joined(separator: "\n") }, level: level,
             levels: snap.agent(agent)?.adapter.descriptor.visibilityLevels ?? [.on, .off])
     }
@@ -399,7 +412,7 @@ final class AppModel {
         let onDisk: RuleState = c.isOn ? c.level : .off
         if saved == nil && target == onDisk && c.rule != nil {
             draft.setRule(ref, agent: .agent(agent), scope: scope, state: nil)
-        } else if c.rule != target {
+        } else if c.rule != target || c.willBeLevel != target {
             draft.setRule(ref, agent: .agent(agent), scope: scope, state: target)
         }
         replan()

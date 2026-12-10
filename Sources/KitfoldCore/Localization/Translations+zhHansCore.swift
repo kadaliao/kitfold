@@ -38,7 +38,12 @@ extension Translations {
         "Plugin skills are managed by the agent's plugin system.": "插件技能由 Agent 自己的插件系统管理。",
         "%@ can't show only the name of “%@”": "%1$@ 无法只显示“%2$@”的名称",
         "%@ can't keep “%@” for you to invoke only": "%1$@ 无法把“%2$@”设为仅在你调用时加载",
-        "Its settings only switch a skill on or off, so it loads the skill in full.": "它的设置只能打开或关闭一个技能，所以会完整加载这个技能。",
+        "Its settings only switch a skill on or off.": "它的设置只能打开或关闭一个技能。",
+        "Kitfold left %@'s own setting for “%@” as it is": "Kitfold 没有改动 %1$@ 自己对“%2$@”的设置",
+        "%@ already has an entry for it with a value Kitfold doesn't recognize. Change or remove that entry yourself.":
+            "%@ 里已经有这个技能的条目，但它的值 Kitfold 认不出来。请自己修改或删除这一条。",
+        "kitfold.json sets profile “%@” to %@. A profile is either on or off.":
+            "kitfold.json 把 Profile“%1$@”设为 %2$@。Profile 只能打开或关闭。",
         "%@ can't load “%@”": "%@ 无法加载“%@”",
         "%@. Fix %@ first.": "%@。请先修正 %@。",
         "“%@” is switched off in %@'s settings": "“%@”在 %@ 的设置中被关闭了",

@@ -259,7 +259,7 @@ $ kitfold assign deep-research claude-code --name-only
 Apply 1 file change? Re-run with --yes to apply.
 ```
 
-With `--name-only` the model sees only the skill's name; with `--user-invocable-only` it doesn't see the skill at all, and the skill loads when you type `/deep-research`. Both are written to Claude Code's `skillOverrides`, which [03 Give skills to the agents you choose](03-assign-skills.md) explains. `kitfold skills` marks such a skill `N` or `U` after the agent's symbol.
+With `--name-only` the model sees only the skill's name; with `--user-invocable-only` it doesn't see the skill at all, and the skill loads when you type `/deep-research`. Both are written to Claude Code's `skillOverrides`, which [03 Give skills to the agents you choose](03-assign-skills.md) explains. `kitfold skills` marks such a skill `N` or `U` after the agent's symbol. Other commands refuse the two options, so they can't slip into a `delete` or an `apply` by mistake.
 
 Only Claude Code has these levels. For one other agent, `assign` refuses:
 

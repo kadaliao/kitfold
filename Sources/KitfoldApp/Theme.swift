@@ -76,7 +76,8 @@ struct ReachCell: View {
                         Text(ReachCell.label(level))
                     }
                 }
-                if state.rule != nil {
+                // Clears this agent's own rule; a rule for every agent is changed from the skill's page.
+                if state.ownRule {
                     Divider()
                     Button(L("Clear (leave as found)")) { onLevel(nil) }
                 }

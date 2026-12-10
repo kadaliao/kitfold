@@ -94,8 +94,8 @@ extension Translations {
         "Let all agents load %@ only when you invoke it": "让所有 Agent 仅在你调用时加载 %@",
         "Let all agents load %@ only when you invoke it in %@": "在 %2$@ 中让所有 Agent 仅在你调用时加载 %1$@",
         "Reset %@ for all agents in %@": "在 %2$@ 中为所有 Agent 重置 %1$@",
-        "a profile is either on or off; --name-only and --user-invocable-only are for skills":
-            "Profile 只能打开或关闭；--name-only 和 --user-invocable-only 只用于技能",
+        "--name-only and --user-invocable-only only work with kitfold assign":
+            "--name-only 和 --user-invocable-only 只能用于 kitfold assign",
         "%@ can't load a skill in a reduced form (it supports %@). --force saves the rule anyway.":
             "%@ 无法以受限方式加载技能（它只支持 %@）。加 --force 仍会保存这条规则。",
         "no skill named %@. kitfold skills --all lists them; --force saves the rule anyway.":
