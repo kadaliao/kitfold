@@ -305,7 +305,7 @@ public struct AgentAdapter: Sendable, Hashable, Identifiable {
     // MARK: detection
 
     public func findBinary(_ env: KitfoldEnvironment) -> String? {
-        let dirs = descriptor.binaryDirs.map(env.expand) + env.binarySearchDirs
+        let dirs = descriptor.binaryDirs.map(env.systemPath) + env.binarySearchDirs
         for dir in dirs {
             for name in descriptor.binaryNames {
                 let p = dir + "/" + name
@@ -364,7 +364,7 @@ public enum AgentProbe {
             version: runVersion ? bin.flatMap { version(binary: $0) } : nil,
             configDir: dir,
             configDirExists: FS.isDirectoryFollowing(dir),
-            marker: adapter.descriptor.markers.map(env.expand).first(where: markerExists),
+            marker: adapter.descriptor.markers.map(env.systemPath).first(where: markerExists),
             configDirCounts: adapter.descriptor.configDirMeansInstalled)
     }
 

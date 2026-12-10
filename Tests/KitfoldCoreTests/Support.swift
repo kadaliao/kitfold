@@ -13,7 +13,10 @@ final class FakeHome {
         let base = NSTemporaryDirectory() + "kitfold-tests/" + UUID().uuidString
         try! FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         root = FS.realPath(base)!
-        env = KitfoldEnvironment(home: root, variables: ["PATH": "/nonexistent"])
+        var env = KitfoldEnvironment(home: root, variables: ["PATH": "/nonexistent"])
+        // The apps and commands on the machine running the tests (Zed in /Applications…) aren't the fake home's.
+        env.systemRoot = root + "/.system"
+        self.env = env
     }
 
     deinit { try? FileManager.default.removeItem(atPath: root) }

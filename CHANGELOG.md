@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows
   - The context estimate (dashboard, agent page, `kitfold status`) counts each skill by its level: name and description when on, the name alone for name only, nothing for invoke-only.
   - An entry in `skillOverrides` with a value Kitfold doesn't know (another string, an object) is left as it is; the review says so instead of replacing it.
   - Profiles stay on or off: a `kitfold.json` that gives a profile a reduced form isn't loaded, and Kitfold keeps the rules it had.
+  - Kitfold 0.5.2 and earlier can't read a `kitfold.json` that uses `name-only` or `user-invocable-only`. If you sync it between Macs, update Kitfold on all of them first; going back to an older version means removing those rules.
 
 ### Changed
 - A rule that switches a skill on for Claude Code alone now means on in full: if Claude's settings load it as name-only or invoke-only, the review offers to remove that entry (marked caution, and undoable). Before, any level other than off counted as on. "On" for every agent (`*`) or from a profile only makes sure the skill loads, so a reduced form you wrote in Claude's settings stays.

@@ -113,7 +113,7 @@ Right-click a Claude Code cell (in the matrix, on the agent's page, or in a skil
 
 The other agents' settings can only switch a skill on or off, so their cells offer just those two. A rule that asks them for a reduced form anyway (written by hand in `kitfold.json`, or for all agents with `*`) loads the skill in full, and the review says so.
 
-Switching a skill on for Claude Code alone means on in full: if Claude's settings load it as name-only or invoke-only, the review removes that entry, marked caution. Switching it on for every agent (`*`), or getting it from a profile, only makes sure it loads, so a reduced form you wrote in Claude's settings stays.
+Switching a skill on for Claude Code alone means on in full: if Claude's settings load it as name-only or invoke-only, the review removes that entry, marked caution. Switching it on for every agent (`*`), or getting it from a profile, only makes sure it loads, so a reduced form you wrote in Claude's settings stays. The rule has to be in the same scope: Claude Code's "on" rule in global doesn't take back a reduced form set in a project's `.claude/settings.local.json`; give it an "on" rule in that project too.
 
 The context estimate on the agent's page and the dashboard follows the level: name and description when on, the name alone for name only, nothing for invoke-only.
 
