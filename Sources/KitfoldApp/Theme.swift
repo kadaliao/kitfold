@@ -107,6 +107,8 @@ struct ReachCell: View {
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(symbolColor)
             }
+            // A plain button only hits what it draws; an empty cell is transparent inside its border.
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 if state.blocked != nil {
                     Image(systemName: "exclamationmark.circle.fill")
