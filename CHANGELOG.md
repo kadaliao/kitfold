@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
 ### Added
 - **Visibility levels for skills.** Besides on and off, a skill can now be loaded in a reduced form, to keep an agent's context small:
   - **Name only** (`name-only`): the model sees just the skill's name, and can still use it; you can still type `/name`.
@@ -20,6 +22,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - A rule that switches a skill on for Claude Code alone now means on in full: if Claude's settings load it as name-only or invoke-only, the review offers to remove that entry (marked caution, and undoable). Before, any level other than off counted as on. "On" for every agent (`*`) or from a profile only makes sure the skill loads, so a reduced form you wrote in Claude's settings stays.
+
+### Fixed
+- Clicking or right-clicking in the middle of an empty cell in the matrix, an agent's page or a skill's grids now works. Before, only its border responded.
 
 ## [0.5.2] - 2026-11-10
 
@@ -206,7 +211,8 @@ First version.
 - **`kitfold` CLI:** `status`, `skills`, `agents`, `plan`, `assign`, `profile`, `apply`, `history`, `undo`, plus a `--home` sandbox.
 - **Tooling:** a release bundle script, a demo home, release screenshots, and a snapshot mode for checking the UI.
 
-[Unreleased]: https://github.com/kadaliao/kitfold/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/kadaliao/kitfold/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/kadaliao/kitfold/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/kadaliao/kitfold/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/kadaliao/kitfold/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/kadaliao/kitfold/compare/v0.4.0...v0.5.0
