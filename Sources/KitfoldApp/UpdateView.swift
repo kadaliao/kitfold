@@ -95,7 +95,13 @@ extension AppModel {
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", app.path]
         try? p.run()
-        NSApp.terminate(nil)
+        // Quitting from inside the update sheet doesn't work: AppKit drops a terminate asked for while a
+        // sheet is up, so Kitfold kept running on "Installing…" forever with the new copy already in
+        // place. Close the sheet first, give it a turn to go, then quit — and stop regardless if it won't.
+        updateStatus = .installing(L("Reopening Kitfold…"))
+        showUpdate = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3) { exit(0) }
     }
 }
 

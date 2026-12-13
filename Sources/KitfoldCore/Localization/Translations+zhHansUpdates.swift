@@ -26,6 +26,7 @@ extension Translations {
         "The downloaded app isn't signed by the same developer as this one.": "下载的 App 和这份不是同一个开发者签名的。",
         "The downloaded app isn't notarized by Apple.": "下载的 App 没有经过 Apple 公证。",
         "%@ failed: %@": "%@ 运行失败：%@",
+        "%@ didn't finish in time.": "%@ 没有在限定时间内结束。",
 
         // UpdateView.swift
         "Getting ready…": "正在准备…",
@@ -36,6 +37,7 @@ extension Translations {
         "OK": "好",
         "Updating Kitfold": "正在更新 Kitfold",
         "Kitfold reopens by itself when it's done.": "完成后 Kitfold 会自己重新打开。",
+        "Reopening Kitfold…": "正在重新打开 Kitfold…",
         "The update didn't go through": "更新没有完成",
         "Nothing was changed. You can download the new version from GitHub instead.": "什么都没改。你也可以从 GitHub 下载新版本。",
         "Open the Download Page": "打开下载页面",

@@ -274,22 +274,35 @@ import Foundation
             try data.write(to: destination)
         }
 
+        /// Runs `tool` and returns what it printed. Its output goes to a file rather than a pipe: a tool
+        /// that leaves a child holding the write end would make reading to EOF wait forever, as
+        /// `hdiutil attach` can with `diskimages-helper`. A tool that stays running past `timeout` is
+        /// stopped and reported, so a stuck step fails the update instead of spinning on it.
         @discardableResult
-        static func run(_ tool: String, _ arguments: [String]) throws -> String {
+        static func run(_ tool: String, _ arguments: [String], timeout: TimeInterval = 300) throws -> String {
+            let fm = FileManager.default
+            let name = (tool as NSString).lastPathComponent
+            let log = fm.temporaryDirectory.appendingPathComponent("kitfold-step-" + UUID().uuidString)
+            _ = fm.createFile(atPath: log.path, contents: nil)
+            defer { try? fm.removeItem(at: log) }
             let p = Process()
             p.executableURL = URL(fileURLWithPath: tool)
             p.arguments = arguments
-            let out = Pipe()
-            p.standardOutput = out
-            p.standardError = out
+            p.standardOutput = (try? FileHandle(forWritingTo: log)) ?? FileHandle.nullDevice
+            p.standardError = p.standardOutput
             p.standardInput = FileHandle.nullDevice
             try p.run()
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
-            let text = String(decoding: data, as: UTF8.self)
+            let deadline = Date().addingTimeInterval(timeout)
+            while p.isRunning, Date() < deadline { usleep(20_000) }
+            if p.isRunning {
+                p.terminate()
+                for _ in 0..<50 where p.isRunning { usleep(20_000) }
+                throw UpdateError.install(L("\(name) didn't finish in time."))
+            }
+            let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
             guard p.terminationStatus == 0 else {
                 throw UpdateError.install(
-                    L("\((tool as NSString).lastPathComponent) failed: \(text.trimmingCharacters(in: .whitespacesAndNewlines))"))
+                    L("\(name) failed: \(text.trimmingCharacters(in: .whitespacesAndNewlines))"))
             }
             return text
         }

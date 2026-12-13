@@ -82,4 +82,17 @@ import Testing
         let dmg = URL(fileURLWithPath: "/Volumes/Kitfold 0.4.0/Kitfold.app")
         #expect(Updates.whyNotInstallable(app: dmg)?.contains("disk image") == true)
     }
+
+    // A step that hangs used to leave the update spinning on that step; it has to come back with what the
+    // tool printed, or with a timeout.
+    @Test func keepsWhatAStepPrintedAndStopsOneThatNeverFinishes() throws {
+        #expect(try Updates.run("/bin/echo", ["hello"]).trimmingCharacters(in: .whitespacesAndNewlines) == "hello")
+        let failed = #expect(throws: UpdateError.self) { try Updates.run("/bin/sh", ["-c", "echo boom >&2; exit 3"]) }
+        #expect(failed?.localizedDescription.contains("sh failed: boom") == true)
+
+        let started = Date()
+        let stopped = #expect(throws: UpdateError.self) { try Updates.run("/bin/sleep", ["30"], timeout: 0.3) }
+        #expect(stopped?.localizedDescription.contains("didn't finish in time") == true)
+        #expect(Date().timeIntervalSince(started) < 10)
+    }
 }
