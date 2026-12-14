@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - **Install and Reopen** no longer sits on “Installing…” forever. The new copy was already in place, but quitting from inside the open update sheet doesn't quit — AppKit drops the request — so Kitfold stayed alive on that step. It now closes the sheet first, then quits, and stops itself if quitting doesn't happen.
 - The steps an update runs (`hdiutil`, `ditto`, `spctl`) can no longer hang it: their output goes to a file instead of a pipe that a leftover child process could hold open, and a step that doesn't finish within five minutes fails the update with what it printed, leaving the old app in place.
+- When macOS's notarization check can't run or doesn't finish, the update says so instead of claiming the download “isn't notarized by Apple”. Nothing is installed either way.
 
 ## [0.6.0] - 2026-12-10
 

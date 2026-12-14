@@ -86,13 +86,40 @@ import Testing
     // A step that hangs used to leave the update spinning on that step; it has to come back with what the
     // tool printed, or with a timeout.
     @Test func keepsWhatAStepPrintedAndStopsOneThatNeverFinishes() throws {
+        Localization.language = .english  // no FakeHome here to do it
         #expect(try Updates.run("/bin/echo", ["hello"]).trimmingCharacters(in: .whitespacesAndNewlines) == "hello")
         let failed = #expect(throws: UpdateError.self) { try Updates.run("/bin/sh", ["-c", "echo boom >&2; exit 3"]) }
         #expect(failed?.localizedDescription.contains("sh failed: boom") == true)
 
         let started = Date()
-        let stopped = #expect(throws: UpdateError.self) { try Updates.run("/bin/sleep", ["30"], timeout: 0.3) }
-        #expect(stopped?.localizedDescription.contains("didn't finish in time") == true)
+        #expect(throws: UpdateError.timedOut("sleep didn't finish in time.")) {
+            try Updates.run("/bin/sleep", ["30"], timeout: 0.3)
+        }
+        // \303 is the first byte of an "é" the tool never got to finish; the rest still has to be readable.
+        let stopped = #expect(throws: UpdateError.self) {
+            try Updates.run("/bin/sh", ["-c", "echo waiting for the disk; printf '\\303'; exec /bin/sleep 30"], timeout: 1)
+        }
+        #expect(stopped?.localizedDescription.hasPrefix("sh didn't finish in time: waiting for the disk") == true)
         #expect(Date().timeIntervalSince(started) < 10)
+    }
+
+    // Whatever goes wrong while asking about notarization stops the install, but only a "no" from spctl
+    // says the app isn't notarized.
+    @Test func onlyARefusalSaysTheAppIsNotNotarized() throws {
+        let h = FakeHome()
+        let app = URL(fileURLWithPath: h.path("Kitfold.app"))
+        #expect(throws: Never.self) { try Updates.checkNotarized(app, spctl: "/usr/bin/true") }
+        #expect(throws: UpdateError.verification("The downloaded app isn't notarized by Apple.")) {
+            try Updates.checkNotarized(app, spctl: "/usr/bin/false")
+        }
+
+        h.write(".local/bin/spctl", "#!/bin/sh\nexec /bin/sleep 30\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: h.path(".local/bin/spctl"))
+        #expect(throws: UpdateError.timedOut("spctl didn't finish in time.")) {
+            try Updates.checkNotarized(app, spctl: h.path(".local/bin/spctl"), timeout: 0.3)
+        }
+
+        let missing = #expect(throws: (any Error).self) { try Updates.checkNotarized(app, spctl: h.path("missing/spctl")) }
+        #expect(missing != nil && !(missing is UpdateError))
     }
 }
