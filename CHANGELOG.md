@@ -6,8 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-15
+
 ### Fixed
 - **Install and Reopen** no longer sits on “Installing…” forever. The new copy was already in place, but quitting from inside the open update sheet doesn't quit — AppKit drops the request — so Kitfold stayed alive on that step. It now closes the sheet first, then quits, and stops itself if quitting doesn't happen.
+  - The version you update from does the quitting, so updating from 0.6.0 or earlier can still stop there. If it does, force-quit Kitfold and open it again: the new version is already in place.
 - The steps an update runs (`hdiutil`, `ditto`, `spctl`) can no longer hang it: their output goes to a file instead of a pipe that a leftover child process could hold open, and a step that doesn't finish within five minutes fails the update with what it printed, leaving the old app in place.
 - When macOS's notarization check can't run or doesn't finish, the update says so instead of claiming the download “isn't notarized by Apple”. Nothing is installed either way.
 
@@ -216,7 +219,8 @@ First version.
 - **`kitfold` CLI:** `status`, `skills`, `agents`, `plan`, `assign`, `profile`, `apply`, `history`, `undo`, plus a `--home` sandbox.
 - **Tooling:** a release bundle script, a demo home, release screenshots, and a snapshot mode for checking the UI.
 
-[Unreleased]: https://github.com/kadaliao/kitfold/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/kadaliao/kitfold/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/kadaliao/kitfold/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/kadaliao/kitfold/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/kadaliao/kitfold/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/kadaliao/kitfold/compare/v0.5.0...v0.5.1
