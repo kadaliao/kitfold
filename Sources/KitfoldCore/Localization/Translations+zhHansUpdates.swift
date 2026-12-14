@@ -27,6 +27,7 @@ extension Translations {
         "The downloaded app isn't notarized by Apple.": "下载的 App 没有经过 Apple 公证。",
         "%@ failed: %@": "%@ 运行失败：%@",
         "%@ didn't finish in time.": "%@ 没有在限定时间内结束。",
+        "%@ didn't finish in time: %@": "%@ 没有在限定时间内结束：%@",
 
         // UpdateView.swift
         "Getting ready…": "正在准备…",

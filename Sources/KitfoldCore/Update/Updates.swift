@@ -57,6 +57,8 @@ import Foundation
         case notInstallable(String)
         case verification(String)
         case install(String)
+        /// A step was stopped because it didn't finish, so whatever it was checking is still unknown.
+        case timedOut(String)
 
         public var errorDescription: String? {
             switch self {
@@ -64,7 +66,7 @@ import Foundation
             case .badResponse: return L("GitHub's answer about the latest release couldn't be read.")
             case .noDiskImage: return L("The latest release has no Kitfold disk image.")
             case .checksumMismatch: return L("The download doesn't match the release's SHA-256 checksum, so it wasn't installed.")
-            case .notInstallable(let m), .verification(let m), .install(let m): return m
+            case .notInstallable(let m), .verification(let m), .install(let m), .timedOut(let m): return m
             }
         }
     }
@@ -233,9 +235,15 @@ import Foundation
                     code, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode), requirement)
                     == errSecSuccess
             else { throw UpdateError.verification(L("The downloaded app isn't signed by the same developer as this one.")) }
+            try checkNotarized(app)
+        }
+
+        /// Throws unless `spctl` accepts the app. Only its own "no" means the app isn't notarized; when it
+        /// can't be started or doesn't finish, that error goes through as it is, and stops the install too.
+        static func checkNotarized(_ app: URL, spctl: String = "/usr/sbin/spctl", timeout: TimeInterval = 300) throws {
             do {
-                try run("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path])
-            } catch {
+                try run(spctl, ["--assess", "--type", "execute", app.path], timeout: timeout)
+            } catch UpdateError.install {
                 throw UpdateError.verification(L("The downloaded app isn't notarized by Apple."))
             }
         }
@@ -277,7 +285,7 @@ import Foundation
         /// Runs `tool` and returns what it printed. Its output goes to a file rather than a pipe: a tool
         /// that leaves a child holding the write end would make reading to EOF wait forever, as
         /// `hdiutil attach` can with `diskimages-helper`. A tool that stays running past `timeout` is
-        /// stopped and reported, so a stuck step fails the update instead of spinning on it.
+        /// stopped and reported with what it printed, so a stuck step fails the update instead of spinning on it.
         @discardableResult
         static func run(_ tool: String, _ arguments: [String], timeout: TimeInterval = 300) throws -> String {
             let fm = FileManager.default
@@ -294,16 +302,19 @@ import Foundation
             try p.run()
             let deadline = Date().addingTimeInterval(timeout)
             while p.isRunning, Date() < deadline { usleep(20_000) }
-            if p.isRunning {
+            let timedOut = p.isRunning
+            if timedOut {
                 p.terminate()
                 for _ in 0..<50 where p.isRunning { usleep(20_000) }
-                throw UpdateError.install(L("\(name) didn't finish in time."))
             }
-            let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-            guard p.terminationStatus == 0 else {
-                throw UpdateError.install(
-                    L("\(name) failed: \(text.trimmingCharacters(in: .whitespacesAndNewlines))"))
+            // Decoded leniently: a tool that was stopped can leave half a character at the end.
+            let text = String(decoding: fm.contents(atPath: log.path) ?? Data(), as: UTF8.self)
+            let printed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if timedOut {
+                throw UpdateError.timedOut(
+                    printed.isEmpty ? L("\(name) didn't finish in time.") : L("\(name) didn't finish in time: \(printed)"))
             }
+            guard p.terminationStatus == 0 else { throw UpdateError.install(L("\(name) failed: \(printed)")) }
             return text
         }
     }
